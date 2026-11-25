@@ -516,6 +516,9 @@ class AnalysisReviewController(
             visibility = if (puzzle || gameModel.reviewMode || gameModel.analysisMode) View.VISIBLE else View.GONE
             contentDescription = activity.getString(if (puzzle) R.string.cd_exit_puzzle else R.string.cd_exit_review)
         }
+        activity.findViewById<TextView>(R.id.btnSaveGame).setText(
+            if (gameModel.exploring) R.string.save_variation else R.string.saved_game_save
+        )
         activity.findViewById<View>(R.id.btnResetView).apply {
             isActivated = gameModel.exploring
             contentDescription = activity.getString(
@@ -537,6 +540,14 @@ class AnalysisReviewController(
             gameModel.analysisMode || gameModel.reviewMode -> Unit
             else -> showPosition(gameModel.positionHistory.lastIndex)
         }
+    }
+
+    /** Removes review views after the game model already switched to another game. */
+    fun hideReviewUi() {
+        lastReview = null
+        theoryController?.currentTheory = null
+        activity.findViewById<View>(R.id.btnReviewAnalyze).visibility = View.GONE
+        exitAnalysisView()
     }
 
     fun closeReview() {

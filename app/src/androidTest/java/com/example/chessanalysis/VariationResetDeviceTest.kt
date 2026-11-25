@@ -3,6 +3,7 @@ package com.example.chessanalysis
 import android.view.View
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.chessanalysis.data.SavedGameRepository
 import com.example.chessanalysis.ui.ChessBoardView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,12 +37,24 @@ class VariationResetDeviceTest {
                 assertTrue(activity.gameModel.exploring)
                 assertTrue(reset.isShown && reset.isActivated)
 
+                val saved = activity.savedGameController
+                val name = "variation-test-" + System.nanoTime()
+                val original = activity.gameModel.positionHistory.toList()
+                assertFalse(saved.isSaveBlocked())
+                assertTrue(saved.saveAsNew(name))
+                val slot = SavedGameRepository.loadAll(activity).first { it.name == name }
+                assertEquals(original.take(3) + activity.gameModel.explorationLine, slot.snapshot.fens)
+                assertFalse(slot.snapshot.vsEngine)
+                assertEquals(original, activity.gameModel.positionHistory.toList())
+                assertTrue(saved.delete(slot.id))
+
                 reset.performClick()
                 assertFalse(activity.gameModel.exploring)
                 assertFalse(reset.isActivated)
                 assertTrue(activity.gameModel.reviewMode)
                 assertEquals(2, activity.gameModel.viewIndex)
                 assertEquals(chosen, board.getFen())
+                assertTrue(activity.savedGameController.isSaveBlocked())
 
                 reset.performClick()
                 assertTrue(activity.gameModel.reviewMode)

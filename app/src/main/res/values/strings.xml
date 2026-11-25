@@ -332,4 +332,5 @@
     <string name="cd_reset_variation">Back to the position before the variation</string>
     <string name="cd_exit_review">Close review</string>
     <string name="cd_exit_puzzle">Leave puzzle</string>
+    <string name="save_variation">Save variation</string>
 </resources>

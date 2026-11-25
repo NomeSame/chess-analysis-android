@@ -44,17 +44,21 @@ class SavedGameController(
 
     fun isSaveBlocked(): Boolean =
         isSetupMode() || isPuzzleActive() ||
-            gameModel.analysisMode || gameModel.reviewMode ||
-            gameModel.theoryMode || gameModel.exploring
+            (!gameModel.exploring &&
+                (gameModel.analysisMode || gameModel.reviewMode || gameModel.theoryMode))
 
     fun isLoadBlocked(): Boolean = isPuzzleActive()
 
     fun captureSnapshot(): LiveGameSnapshot? = try {
+        val exploring = gameModel.exploring
+        val tags = gameModel.currentPgnGame?.tags ?: emptyMap()
         val game = PgnGameBuilder.build(
-            gameModel.positionHistory.toList(),
-            existingTags = gameModel.currentPgnGame?.tags ?: emptyMap()
+            gameModel.effectiveLine().toList(),
+            // The result belongs to the original game, not to a variation of it.
+            existingTags = if (exploring) tags - "Result" else tags
         )
-        gameModel.toLiveSnapshot(PgnExporter.export(game))
+        val pgn = PgnExporter.export(game)
+        if (exploring) gameModel.toVariationSnapshot(pgn) else gameModel.toLiveSnapshot(pgn)
     } catch (e: Exception) {
         Log.e("SavedGame", "Could not build snapshot from live line", e)
         null
@@ -102,6 +106,7 @@ class SavedGameController(
             gameModel.restoreLiveSnapshot(template.snapshot)
             // A malformed legacy PGN must not leave metadata from a previous game attached.
             gameModel.currentPgnGame = PgnImporter.parse(template.snapshot.pgn)
+            activity.analysisController.hideReviewUi()
             chessBoard.setupMode = false
             chessBoard.setFen(gameModel.currentFen)
             activity.gamePlayController.renderRestoredLiveSession()
@@ -199,7 +204,7 @@ class SavedGameController(
         syncOverwriteUi()
 
         val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.saved_game_save)
+            .setTitle(if (gameModel.exploring) R.string.save_variation else R.string.saved_game_save)
             .setView(container)
             .setPositiveButton(R.string.saved_game_save_ok, null)
             .setNegativeButton(R.string.saved_game_cancel, null)

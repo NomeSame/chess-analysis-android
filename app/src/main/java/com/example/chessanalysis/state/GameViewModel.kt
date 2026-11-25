@@ -74,10 +74,19 @@ class GameViewModel : ViewModel() {
         explorationLine.clear(); explorationFrom.clear(); explorationClass.clear(); explorationBest.clear()
     }
 
-    fun toLiveSnapshot(pgn: String): LiveGameSnapshot = LiveGameSnapshot(
-        startFen = positionHistory.first(),
-        fens = positionHistory.toList(),
-        moveFrom = moveFromHistory.toList(),
+    fun toLiveSnapshot(pgn: String): LiveGameSnapshot =
+        snapshotOf(positionHistory, moveFromHistory, pgn, vsEngine)
+
+    /** Moves up to the branch plus the explored variation; the game itself stays untouched. */
+    fun toVariationSnapshot(pgn: String): LiveGameSnapshot =
+        snapshotOf(effectiveLine(), effectiveFrom(), pgn, vsEngine = false)
+
+    private fun snapshotOf(
+        fens: List<String>, moveFrom: List<Pair<Int, Int>?>, pgn: String, vsEngine: Boolean
+    ): LiveGameSnapshot = LiveGameSnapshot(
+        startFen = fens.first(),
+        fens = fens.toList(),
+        moveFrom = moveFrom.toList(),
         pgn = pgn,
         vsEngine = vsEngine,
         engineIsWhite = engineIsWhite,
