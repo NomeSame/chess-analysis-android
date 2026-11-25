@@ -59,7 +59,7 @@ class SetupModeController(
 
         val clockSwitch = MaterialSwitch(activity).apply {
             text = activity.getString(R.string.clock_title)
-            isChecked = settingsRepo.clockEnabled
+            isChecked = false
             setTextColor(activity.getColor(R.color.text_primary))
             textSize = 15f
         }
@@ -170,6 +170,7 @@ class SetupModeController(
     fun startPlaying(vs: Boolean) {
         reportSetupCorrections()
         hideFlipButton()
+        activity.gamePlayController.resetClock()
         gameModel.vsEngine = vs
         chessBoard.enPassantSquare = null
         chessBoard.castlingRights = chessBoard.computeCastlingRights()

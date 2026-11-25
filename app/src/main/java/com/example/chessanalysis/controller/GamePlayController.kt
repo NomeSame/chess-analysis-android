@@ -204,6 +204,15 @@ class GamePlayController(
         clockRunning = true
     }
 
+    fun resetClock() {
+        clockActive = false
+        clockRunning = false
+        clockHandler.removeCallbacks(clockTick)
+        whiteTimeMs = 0L
+        blackTimeMs = 0L
+        activity.findViewById<View>(R.id.clockRow).visibility = View.GONE
+    }
+
     private fun updateClockDisplay() {
         val tvW = activity.findViewById<TextView>(R.id.tvClockWhite)
         val tvB = activity.findViewById<TextView>(R.id.tvClockBlack)
@@ -337,7 +346,8 @@ class GamePlayController(
     fun renderRestoredLiveSession() {
         chessBoard.interactionEnabled = true
         activity.analysisController.updateResetButton()
-        activity.findViewById<View>(R.id.clockRow)?.visibility = View.GONE
+        settingsRepo.clockEnabled = false
+        resetClock()
         activity.findViewById<TextView>(R.id.tvEloLevel)?.apply {
             if (gameModel.vsEngine) {
                 text = activity.getString(R.string.engine_strength_fmt, SettingsRepository.eloLabel(gameModel.gameElo))
@@ -352,11 +362,8 @@ class GamePlayController(
 
     fun newGame() {
         gameModel.vsEngine = false
-        clockActive = false
-        clockRunning = false
-        whiteTimeMs = 0L
-        blackTimeMs = 0L
-        activity.findViewById<View>(R.id.clockRow)?.visibility = View.GONE
+        settingsRepo.clockEnabled = false
+        resetClock()
         activity.findViewById<android.widget.TextView>(R.id.tvEloLevel)?.visibility = View.GONE
         gameModel.currentFen = START_FEN
         chessBoard.setFen(gameModel.currentFen)
