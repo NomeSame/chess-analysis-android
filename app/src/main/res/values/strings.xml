@@ -333,4 +333,17 @@
     <string name="cd_exit_review">Close review</string>
     <string name="cd_exit_puzzle">Leave puzzle</string>
     <string name="save_variation">Save variation</string>
+    <string name="puzzle_you_play_fmt">You play %1$s</string>
+    <string name="puzzle_goal_fmt">Goal: %1$s</string>
+    <string name="puzzle_goal_mate_in_fmt">Checkmate in %1$d</string>
+    <string name="puzzle_goal_mate">Force checkmate</string>
+    <string name="puzzle_goal_decisive">Win decisive advantage</string>
+    <string name="puzzle_goal_advantage">Gain an advantage</string>
+    <string name="puzzle_goal_equality">Save the position</string>
+    <string name="puzzle_goal_best">Find the best moves</string>
+    <string name="puzzle_your_turn_fmt">Your move %1$d of %2$d</string>
+    <string name="puzzle_correct_reply_fmt">✓ Correct (%1$d of %2$d) – opponent replies…</string>
+    <string name="puzzle_failed">✗ Puzzle failed</string>
+    <string name="puzzle_failed_msg_fmt">%1$s is not the solution. You can keep practising, but this puzzle no longer counts as solved.</string>
+    <string name="puzzle_solved_after_fail">Finished – not counted</string>
 </resources>

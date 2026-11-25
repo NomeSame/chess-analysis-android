@@ -333,4 +333,17 @@
     <string name="cd_exit_review">Review schließen</string>
     <string name="cd_exit_puzzle">Puzzle verlassen</string>
     <string name="save_variation">Variante speichern</string>
+    <string name="puzzle_you_play_fmt">Du spielst %1$s</string>
+    <string name="puzzle_goal_fmt">Ziel: %1$s</string>
+    <string name="puzzle_goal_mate_in_fmt">Matt in %1$d</string>
+    <string name="puzzle_goal_mate">Setze den Gegner matt</string>
+    <string name="puzzle_goal_decisive">Entscheidenden Vorteil gewinnen</string>
+    <string name="puzzle_goal_advantage">Vorteil gewinnen</string>
+    <string name="puzzle_goal_equality">Die Stellung retten (Ausgleich)</string>
+    <string name="puzzle_goal_best">Finde die besten Züge</string>
+    <string name="puzzle_your_turn_fmt">Dein Zug %1$d von %2$d</string>
+    <string name="puzzle_correct_reply_fmt">✓ Richtig (%1$d von %2$d) – Gegner antwortet …</string>
+    <string name="puzzle_failed">✗ Rätsel nicht geschafft</string>
+    <string name="puzzle_failed_msg_fmt">%1$s ist nicht die Lösung. Du kannst weiter üben, das Rätsel zählt aber nicht mehr als gelöst.</string>
+    <string name="puzzle_solved_after_fail">Geschafft – ohne Wertung</string>
 </resources>

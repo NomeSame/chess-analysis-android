@@ -125,6 +125,14 @@
                             android:visibility="gone" />
 
                         <TextView
+                            android:id="@+id/tvPuzzleGoal"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/text_primary"
+                            android:textSize="16sp"
+                            android:visibility="gone" />
+
+                        <TextView
                             android:id="@+id/tvPuzzleTheme"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -167,6 +175,19 @@
                     android:layout_gravity="center_horizontal"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
+
+                <TextView
+                    android:id="@+id/tvPuzzleFeedback"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:background="@drawable/bg_card"
+                    android:gravity="center"
+                    android:padding="16dp"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <Button
                     android:id="@+id/btnPuzzleHint"

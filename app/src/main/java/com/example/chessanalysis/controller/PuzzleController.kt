@@ -16,6 +16,8 @@ import com.example.chessanalysis.data.PuzzleThemeGroup
 import com.example.chessanalysis.data.SettingsRepository
 import com.example.chessanalysis.audio.SoundManager
 import com.example.chessanalysis.engine.LiveAnalyzer
+import com.example.chessanalysis.engine.PuzzleSession
+import com.example.chessanalysis.engine.SanFormatter
 import com.example.chessanalysis.ui.ChessBoardView
 import com.google.android.material.slider.RangeSlider
 import com.google.android.material.snackbar.Snackbar
@@ -32,8 +34,10 @@ class PuzzleController(
 ) {
     private var puzzleManager: PuzzleManager? = null
     private var puzzleMode = false
-    private var currentPuzzle: Puzzle? = null
-    private var puzzleMoveIndex = 0
+    private var session: PuzzleSession? = null
+    private var nextCandidate = 0
+    private var flipBefore = false
+    private var pendingReply: Runnable? = null
     private var puzzleCandidates: List<Puzzle> = emptyList()
     private var puzzleCountLimit = 10
     private var puzzleCountInfinite = true
@@ -42,16 +46,25 @@ class PuzzleController(
     private lateinit var tvPuzzleRating: TextView
     private lateinit var tvPuzzleSide: TextView
     private lateinit var tvPuzzleTheme: TextView
+    private lateinit var tvPuzzleGoal: TextView
+    private lateinit var tvPuzzleFeedback: TextView
     private lateinit var btnPuzzleSkip: Button
     private lateinit var btnPuzzleHint: Button
 
     val isActive: Boolean get() = puzzleMode
+    internal val activeSession: PuzzleSession? get() = session
+
+    private companion object {
+        const val REPLY_DELAY_MS = 500L
+    }
 
     fun init() {
         puzzleManager = PuzzleManager(activity)
         tvPuzzleRating = activity.findViewById(R.id.tvPuzzleRating)
         tvPuzzleSide = activity.findViewById(R.id.tvPuzzleSide)
         tvPuzzleTheme = activity.findViewById(R.id.tvPuzzleTheme)
+        tvPuzzleGoal = activity.findViewById(R.id.tvPuzzleGoal)
+        tvPuzzleFeedback = activity.findViewById(R.id.tvPuzzleFeedback)
         btnPuzzleSkip = activity.findViewById(R.id.btnPuzzleSkip)
         btnPuzzleSkip.setOnClickListener { skipPuzzle() }
         btnPuzzleHint = activity.findViewById(R.id.btnPuzzleHint)
@@ -184,57 +197,100 @@ class PuzzleController(
         }
         puzzleCountRemaining = if (puzzleCountInfinite) -1 else puzzleCountLimit
         puzzlesSolvedInSession = 0
-        val puzzle = pm.pickRandomPuzzle(puzzleCandidates) ?: return
-        enterPuzzleMode(puzzle)
+        nextCandidate = 0
+        enterPuzzleMode(takeNextPuzzle())
     }
 
-    private fun enterPuzzleMode(puzzle: Puzzle) {
+    /** The candidates are shuffled, so walking through them never repeats a puzzle early. */
+    private fun takeNextPuzzle(): Puzzle = puzzleCandidates[nextCandidate++ % puzzleCandidates.size]
+
+    internal fun enterPuzzleMode(puzzle: Puzzle) {
         if (chessBoard.setupMode) {
             chessBoard.setupMode = false
             activity.findViewById<Button>(R.id.btnSetupMode).text = activity.getString(R.string.setup_board)
         }
         activity.navigation.showBoard()
-        activity.analysisController.exitReviewMode()
+        cancelReply()
+        if (!puzzleMode) {
+            flipBefore = chessBoard.flipBoard
+            activity.analysisController.exitReviewMode()
+        }
         gameModel.vsEngine = false
         puzzleMode = true
-        currentPuzzle = puzzle
-        puzzleMoveIndex = 0
+        val current = PuzzleSession(puzzle)
+        session = current
+        puzzleManager?.recordAttempt(puzzle.id)
         if (puzzleCountRemaining > 0) puzzleCountRemaining--
         setPuzzleChrome(true)
-        puzzleManager?.applyPuzzleMoves(chessBoard, puzzle, 0)
-        puzzleMoveIndex = 0
-        // force correct side-to-move from puzzle FEN
-        chessBoard.sideToMove = puzzle.fen.split(" ").getOrElse(1) { "w" }.firstOrNull() ?: 'w'
-        val sideToMove = puzzle.fen.split(" ").getOrNull(1)?.firstOrNull()
-        val sideRes = if (sideToMove == 'w') R.string.color_white else R.string.color_black
-        tvPuzzleSide.text = activity.getString(sideRes)
-        tvPuzzleSide.visibility = View.VISIBLE
+        chessBoard.flipBoard = !current.userIsWhite
+        showCurrentPosition()
+        val side = activity.getString(if (current.userIsWhite) R.string.color_white else R.string.color_black)
+        tvPuzzleSide.text = activity.getString(R.string.puzzle_you_play_fmt, side)
+        tvPuzzleGoal.text = activity.getString(R.string.puzzle_goal_fmt, goalText(current))
         val themeNames = puzzle.themes.mapNotNull { PuzzleThemeGroup.fromTheme(it)?.displayNameRes }
             .distinct().map { activity.getString(it) }
         tvPuzzleTheme.text = themeNames.joinToString(", ")
-        tvPuzzleTheme.visibility = if (themeNames.isEmpty() || !settingsRepo.puzzleShowTheme) View.GONE else View.VISIBLE
         tvPuzzleRating.text = activity.getString(R.string.puzzle_rating_fmt, puzzle.rating)
-        tvPuzzleRating.visibility = View.VISIBLE
-        btnPuzzleSkip.visibility = View.VISIBLE
-        btnPuzzleHint.visibility = View.VISIBLE
+        for (v in puzzleViews()) v.visibility = View.VISIBLE
+        if (themeNames.isEmpty() || !settingsRepo.puzzleShowTheme) tvPuzzleTheme.visibility = View.GONE
+        showFeedback(yourMoveText(current), R.color.text_primary)
         activity.analysisController.updateResetButton()
-        chessBoard.lastMoveFrom = null
-        chessBoard.lastMoveTo = null
-        chessBoard.hintSquare = null
         chessBoard.interactionEnabled = true
         activity.findViewById<TextView>(R.id.tvStatus).text = activity.getString(R.string.puzzles)
     }
 
-    fun exitPuzzleMode() {
+    private fun puzzleViews(): List<View> = listOf(
+        tvPuzzleSide, tvPuzzleGoal, tvPuzzleTheme, tvPuzzleRating, tvPuzzleFeedback, btnPuzzleSkip, btnPuzzleHint
+    )
+
+    private fun goalText(s: PuzzleSession): String = when (s.goal) {
+        PuzzleSession.Goal.MATE_IN_N -> activity.getString(R.string.puzzle_goal_mate_in_fmt, s.mateIn)
+        PuzzleSession.Goal.MATE -> activity.getString(R.string.puzzle_goal_mate)
+        PuzzleSession.Goal.DECISIVE -> activity.getString(R.string.puzzle_goal_decisive)
+        PuzzleSession.Goal.ADVANTAGE -> activity.getString(R.string.puzzle_goal_advantage)
+        PuzzleSession.Goal.EQUALITY -> activity.getString(R.string.puzzle_goal_equality)
+        PuzzleSession.Goal.BEST_MOVE -> activity.getString(R.string.puzzle_goal_best)
+    }
+
+    private fun yourMoveText(s: PuzzleSession): String =
+        activity.getString(R.string.puzzle_your_turn_fmt, s.currentUserMove, s.userMoveCount)
+
+    private fun showFeedback(text: String, colorRes: Int) {
+        tvPuzzleFeedback.text = text
+        tvPuzzleFeedback.setTextColor(activity.getColor(colorRes))
+    }
+
+    /** Board after all moves played so far, with the opponent's last move highlighted. */
+    private fun showCurrentPosition() {
+        val s = session ?: return
+        puzzleManager?.applyPuzzleMoves(chessBoard, s.puzzle, s.index)
+        highlight(s.puzzle.solutionUci[s.index - 1])
+        chessBoard.hintSquare = null
+        chessBoard.interactionEnabled = true
+        chessBoard.invalidate()
+    }
+
+    private fun highlight(uci: String) {
+        chessBoard.lastMoveFrom = Pair(8 - (uci[1] - '0'), uci[0] - 'a')
+        chessBoard.lastMoveTo = Pair(8 - (uci[3] - '0'), uci[2] - 'a')
+    }
+
+    private fun cancelReply() {
+        pendingReply?.let { chessBoard.removeCallbacks(it) }
+        pendingReply = null
+    }
+
+    private fun leavePuzzleViews() {
+        cancelReply()
         puzzleMode = false
-        currentPuzzle = null
-        puzzleMoveIndex = 0
-        tvPuzzleSide.visibility = View.GONE
-        tvPuzzleTheme.visibility = View.GONE
-        tvPuzzleRating.visibility = View.GONE
-        btnPuzzleSkip.visibility = View.GONE
-        btnPuzzleHint.visibility = View.GONE
+        session = null
+        chessBoard.flipBoard = flipBefore
+        for (v in puzzleViews()) v.visibility = View.GONE
         setPuzzleChrome(false)
+    }
+
+    fun exitPuzzleMode() {
+        leavePuzzleViews()
         activity.gamePlayController.newGame()
         activity.navigation.showTraining()
     }
@@ -268,85 +324,82 @@ class PuzzleController(
         }
     }
 
+    /** Called after the user's move is already on the board. */
     fun handlePuzzleMove(fromRow: Int, fromCol: Int, toRow: Int, toCol: Int, promotion: Char? = null) {
-        val puzzle = currentPuzzle ?: return
-        val pm = puzzleManager ?: return
-        val piece = chessBoard.board[fromRow][fromCol] ?: return
-        if (piece.isWhite != (chessBoard.sideToMove == 'w')) { chessBoard.clearSelection(); return }
-        val expected = pm.nextUserMove(puzzle, puzzleMoveIndex) ?: return
-        val uci = "${('a' + fromCol)}${(8 - fromRow)}${('a' + toCol)}${(8 - toRow)}${promotion?.lowercase() ?: ""}"
-
-        if (uci != expected) {
-            pm.recordAttempt(puzzle.id)
-            pm.applyPuzzleMoves(chessBoard, puzzle, puzzleMoveIndex)
-            showPuzzleWrongPopup(uci, expected)
-            return
-        }
-
-        pm.recordAttempt(puzzle.id)
-        chessBoard.lastMoveFrom = Pair(fromRow, fromCol)
-        chessBoard.lastMoveTo = Pair(toRow, toCol)
-        playPuzzleSound()
-        puzzleMoveIndex++
-
-        val oppUci = puzzle.solutionUci.getOrNull(puzzleMoveIndex)
-        if (oppUci != null) {
-            val oc = oppUci[0] - 'a'; val or = 8 - (oppUci[1] - '0')
-            val tc = oppUci[2] - 'a'; val tr = 8 - (oppUci[3] - '0')
-            val op = if (oppUci.length > 4) oppUci[4].uppercaseChar() else null
-            chessBoard.makeMove(or, oc, tr, tc, op)
-            chessBoard.lastMoveFrom = Pair(or, oc)
-            chessBoard.lastMoveTo = Pair(tr, tc)
-            playPuzzleSound()
-            puzzleMoveIndex++
-        }
-
-        if (pm.nextUserMove(puzzle, puzzleMoveIndex) == null) {
-            pm.recordSolve(puzzle.id)
-            showPuzzleCompletePopup()
-        } else {
-            showPuzzleCorrectFeedback()
-        }
-    }
-
-    private fun showPuzzleCorrectFeedback() {
-        Snackbar.make(activity.findViewById(R.id.drawerLayout), R.string.puzzle_correct_move, Snackbar.LENGTH_SHORT).show()
-    }
-
-    private fun showPuzzleWrongPopup(played: String, expected: String) {
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.puzzle_wrong)
-            .setMessage(R.string.puzzle_wrong_msg)
-            .setPositiveButton(R.string.puzzle_try_again) { _, _ ->
-                val puzzle = currentPuzzle ?: return@setPositiveButton
-                puzzleManager?.applyPuzzleMoves(chessBoard, puzzle, 0)
-                puzzleMoveIndex = 0
-                chessBoard.lastMoveFrom = null
-                chessBoard.lastMoveTo = null
+        val s = session ?: return
+        val uci = "${'a' + fromCol}${8 - fromRow}${'a' + toCol}${8 - toRow}${promotion?.lowercase() ?: ""}"
+        val step = s.currentUserMove
+        when (val result = s.submit(uci, chessBoard.isCheckmate())) {
+            PuzzleSession.Result.Wrong -> {
+                val played = chessBoard.formatUciMove(uci)
+                showCurrentPosition()
+                showFeedback(activity.getString(R.string.puzzle_failed), R.color.danger)
+                showPuzzleWrongPopup(played)
+            }
+            PuzzleSession.Result.Solved -> {
+                highlight(uci)
+                playPuzzleSound()
+                chessBoard.interactionEnabled = false
                 chessBoard.hintSquare = null
+                if (!s.failed) puzzleManager?.recordSolve(s.puzzle.id)
+                showFeedback(
+                    activity.getString(if (s.failed) R.string.puzzle_solved_after_fail else R.string.puzzle_complete),
+                    if (s.failed) R.color.accent else R.color.positive
+                )
+                showPuzzleCompletePopup(s)
+            }
+            is PuzzleSession.Result.Continue -> {
+                highlight(uci)
+                playPuzzleSound()
+                chessBoard.interactionEnabled = false
+                chessBoard.hintSquare = null
+                showFeedback(activity.getString(R.string.puzzle_correct_reply_fmt, step, s.userMoveCount), R.color.positive)
+                val reply = Runnable {
+                    pendingReply = null
+                    if (session !== s) return@Runnable
+                    val r = result.reply
+                    chessBoard.makeMove(8 - (r[1] - '0'), r[0] - 'a', 8 - (r[3] - '0'), r[2] - 'a', r.getOrNull(4)?.uppercaseChar())
+                    highlight(r)
+                    playPuzzleSound()
+                    chessBoard.interactionEnabled = true
+                    showFeedback(yourMoveText(s), R.color.text_primary)
+                }
+                pendingReply = reply
+                chessBoard.postDelayed(reply, REPLY_DELAY_MS)
+            }
+        }
+    }
+
+    private fun showPuzzleWrongPopup(played: String) {
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.puzzle_failed)
+            .setMessage(activity.getString(R.string.puzzle_failed_msg_fmt, played))
+            .setCancelable(false)
+            .setPositiveButton(R.string.puzzle_try_again) { _, _ ->
+                session?.let { showFeedback(yourMoveText(it), R.color.text_primary) }
             }
             .setNeutralButton(R.string.puzzle_give_up) { _, _ -> showPuzzleGiveUp() }
             .setNegativeButton(R.string.puzzle_back) { _, _ -> exitPuzzleMode() }
             .show()
     }
 
-    private fun showPuzzleCompletePopup() {
-        puzzlesSolvedInSession++
+    private fun showPuzzleCompletePopup(s: PuzzleSession) {
+        if (!s.failed) puzzlesSolvedInSession++
         val total = puzzleCandidates.size
         val msg = activity.getString(R.string.puzzle_progress_fmt, puzzlesSolvedInSession, total)
         val remainingText = if (puzzleCountRemaining > 0)
             "\n${activity.getString(R.string.puzzle_remaining_fmt, puzzleCountRemaining)}" else ""
         MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.puzzle_complete)
+            .setTitle(if (s.failed) R.string.puzzle_solved_after_fail else R.string.puzzle_complete)
             .setMessage(msg + remainingText)
+            .setCancelable(false)
             .setPositiveButton(
                 if (puzzleCountRemaining == 0 && !puzzleCountInfinite) R.string.puzzle_finish else R.string.puzzle_next
             ) { _, _ ->
                 if (puzzleCountRemaining == 0 && !puzzleCountInfinite) {
                     exitPuzzleMode()
                 } else {
-                    val puzzle = puzzleManager?.pickRandomPuzzle(puzzleCandidates) ?: return@setPositiveButton
-                    enterPuzzleMode(puzzle)
+                    enterPuzzleMode(takeNextPuzzle())
                 }
             }
             .setNeutralButton(R.string.puzzle_review) { _, _ -> reviewCurrentPuzzle() }
@@ -354,61 +407,59 @@ class PuzzleController(
             .show()
     }
 
+    private fun solutionFens(puzzle: Puzzle): List<String> {
+        val scratch = ChessBoardView(activity).apply { setFen(puzzle.fen) }
+        return listOf(scratch.getFen()) + puzzle.solutionUci.map { uci ->
+            scratch.makeMove(8 - (uci[1] - '0'), uci[0] - 'a', 8 - (uci[3] - '0'), uci[2] - 'a', uci.getOrNull(4)?.uppercaseChar())
+            scratch.getFen()
+        }
+    }
+
     private fun showPuzzleGiveUp() {
-        val puzzle = currentPuzzle ?: return
-        val sb = StringBuilder()
-        for (i in 1 until puzzle.solutionUci.size) {
-            val uci = puzzle.solutionUci[i]
-            val formatted = chessBoard.formatUciMove(uci)
-            sb.append(formatted).append(if (i % 2 == 1) " " else "  ")
+        val s = session ?: return
+        s.markFailed()
+        val fens = solutionFens(s.puzzle)
+        val text = (1 until s.puzzle.solutionUci.size).joinToString("  ") { i ->
+            val san = SanFormatter.fromPositions(fens[i], fens[i + 1]) ?: s.puzzle.solutionUci[i]
+            if (i % 2 == 1) "${(i + 1) / 2}. $san" else "($san)"
         }
         MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.puzzle_give_up)
-            .setMessage(sb.toString())
-            .setPositiveButton(R.string.puzzle_retry) { _, _ ->
-                puzzleManager?.applyPuzzleMoves(chessBoard, puzzle, 0)
-                puzzleMoveIndex = 0
-                chessBoard.lastMoveFrom = null
-                chessBoard.lastMoveTo = null
-                chessBoard.hintSquare = null
+            .setMessage(text)
+            .setCancelable(false)
+            .setPositiveButton(R.string.puzzle_next) { _, _ -> advanceOrFinish() }
+            .setNeutralButton(R.string.puzzle_review) { _, _ -> reviewCurrentPuzzle() }
+            .setNegativeButton(R.string.puzzle_retry) { _, _ ->
+                showCurrentPosition()
+                showFeedback(yourMoveText(s), R.color.text_primary)
             }
-            .setNegativeButton(R.string.puzzle_back) { _, _ -> exitPuzzleMode() }
             .show()
     }
 
+    private fun advanceOrFinish() {
+        if (puzzleCountRemaining == 0 && !puzzleCountInfinite) exitPuzzleMode() else enterPuzzleMode(takeNextPuzzle())
+    }
+
     private fun reviewCurrentPuzzle() {
-        val puzzle = currentPuzzle ?: return
-        puzzleMode = false
-        currentPuzzle = null
-        puzzleMoveIndex = 0
-        tvPuzzleSide.visibility = View.GONE
-        tvPuzzleTheme.visibility = View.GONE
-        tvPuzzleRating.visibility = View.GONE
-        btnPuzzleSkip.visibility = View.GONE
-        btnPuzzleHint.visibility = View.GONE
-        setPuzzleChrome(false)
-        gameModel.resetHistory(puzzle.fen)
-        chessBoard.setFen(puzzle.fen)
-        for (uci in puzzle.solutionUci) {
-            val fromCol = uci[0] - 'a'; val fromRow = 8 - (uci[1] - '0')
-            val toCol = uci[2] - 'a'; val toRow = 8 - (uci[3] - '0')
-            val promotion = if (uci.length > 4) uci[4] else null
-            chessBoard.makeMove(fromRow, fromCol, toRow, toCol, promotion)
-            gameModel.currentFen = chessBoard.getFen()
-            gameModel.positionHistory.add(gameModel.currentFen)
-            gameModel.moveFromHistory.add(Pair(fromRow, fromCol))
+        val puzzle = session?.puzzle ?: return
+        leavePuzzleViews()
+        val fens = solutionFens(puzzle)
+        gameModel.resetHistory(fens.first())
+        for ((i, uci) in puzzle.solutionUci.withIndex()) {
+            gameModel.positionHistory.add(fens[i + 1])
+            gameModel.moveFromHistory.add(Pair(8 - (uci[1] - '0'), uci[0] - 'a'))
         }
+        gameModel.currentFen = fens.last()
         gameModel.viewIndex = gameModel.positionHistory.lastIndex
+        gameModel.liveSessionActive = false
         activity.analysisController.enterReviewMode()
     }
 
     private fun showHint() {
-        val pm = puzzleManager ?: return
-        val puzzle = currentPuzzle ?: return
-        val expected = pm.nextUserMove(puzzle, puzzleMoveIndex) ?: return
-        val fromCol = expected[0] - 'a'; val fromRow = 8 - (expected[1] - '0')
-        chessBoard.hintSquare = Pair(fromRow, fromCol)
-        chessBoard.invalidate()
+        val s = session ?: return
+        if (!chessBoard.interactionEnabled) return
+        val move = s.expected ?: return
+        chessBoard.hintSquare = Pair(8 - (move[1] - '0'), move[0] - 'a')
     }
 
     private fun playPuzzleSound() {
@@ -422,8 +473,7 @@ class PuzzleController(
     }
 
     private fun skipPuzzle() {
-        val puzzle = puzzleManager?.pickRandomPuzzle(puzzleCandidates) ?: return
-        enterPuzzleMode(puzzle)
+        if (puzzleCandidates.isNotEmpty()) advanceOrFinish()
     }
 
     private fun downloadMorePuzzles() {

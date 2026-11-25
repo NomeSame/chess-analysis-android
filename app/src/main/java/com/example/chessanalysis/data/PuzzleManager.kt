@@ -3,6 +3,7 @@ package com.example.chessanalysis.data
 import android.content.Context
 import android.util.Log
 import com.example.chessanalysis.R
+import com.example.chessanalysis.engine.PuzzleSession
 import com.example.chessanalysis.ui.ChessBoardView
 import com.github.luben.zstd.ZstdInputStream
 import org.json.JSONArray
@@ -14,7 +15,6 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.random.Random
 
 data class Puzzle(
     val id: String,
@@ -110,45 +110,9 @@ class PuzzleManager(private val context: Context) {
             val inputStream = context.assets.open(SEED_ASSET)
             return parseCsv(inputStream).also { inputStream.close() }
         } catch (e: Exception) {
-            Log.e(TAG, "Seed asset not found, using hardcoded puzzles", e)
+            Log.e(TAG, "Seed asset not found", e)
         }
-        return listOf(
-            Puzzle(
-                id = "seed_opera",
-                fen = "r1bk3r/ppp2Npp/2n5/2b1p3/2B1P3/3P4/PPP2qPP/R1BQ1RK1 w - - 0 13",
-                solutionUci = listOf("f7d8", "d8c6"),
-                rating = 1500,
-                themes = listOf("mate", "sacrifice")
-            ),
-            Puzzle(
-                id = "seed_legal",
-                fen = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 4",
-                solutionUci = listOf("h5f7"),
-                rating = 1200,
-                themes = listOf("mate")
-            ),
-            Puzzle(
-                id = "seed_fork",
-                fen = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 0 4",
-                solutionUci = listOf("e4e5", "f6e4", "f3e5"),
-                rating = 1100,
-                themes = listOf("fork")
-            ),
-            Puzzle(
-                id = "seed_pin",
-                fen = "rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/5NP1/PP2PPBP/RNBQK2R w KQkq - 0 4",
-                solutionUci = listOf("c1g5"),
-                rating = 1300,
-                themes = listOf("pin")
-            ),
-            Puzzle(
-                id = "seed_mate2",
-                fen = "r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 4",
-                solutionUci = listOf("f7g7", "g7h7"),
-                rating = 1400,
-                themes = listOf("mate", "mateIn2")
-            )
-        )
+        return emptyList()
     }
 
     /**
@@ -227,7 +191,7 @@ class PuzzleManager(private val context: Context) {
     }
 
     fun allAvailablePuzzles(): List<Puzzle> =
-        loadSeedPuzzles() + loadDownloadedPuzzles()
+        (loadSeedPuzzles() + loadDownloadedPuzzles()).filter(PuzzleSession::isPlayable)
 
     fun filterPuzzles(
         puzzles: List<Puzzle>,
@@ -257,9 +221,6 @@ class PuzzleManager(private val context: Context) {
         val sampled = buckets.values.flatMap { it.shuffled().take(maxPerBucket) }
         return sampled.shuffled()
     }
-
-    fun pickRandomPuzzle(candidates: List<Puzzle>): Puzzle? =
-        if (candidates.isEmpty()) null else candidates[Random.nextInt(candidates.size)]
 
     data class PuzzleProgress(
         val solved: Map<String, Boolean>,
@@ -326,117 +287,7 @@ class PuzzleManager(private val context: Context) {
             val fromRow = 8 - (uci[1] - '0')
             val toCol = uci[2] - 'a'
             val toRow = 8 - (uci[3] - '0')
-            val promotion = if (uci.length > 4) uci[4] else null
-            board.makeMove(fromRow, fromCol, toRow, toCol, promotion)
-        }
-    }
-
-    fun puzzleFen(puzzle: Puzzle): String {
-        val uci = puzzle.solutionUci.getOrNull(0) ?: return puzzle.fen
-        return applyUciToFen(puzzle.fen, uci)
-    }
-
-    fun nextUserMove(puzzle: Puzzle, moveIndex: Int): String? {
-        return if (moveIndex < puzzle.solutionUci.size) puzzle.solutionUci[moveIndex] else null
-    }
-
-    fun nextOpponentMove(puzzle: Puzzle, moveIndex: Int): String? {
-        val idx = moveIndex + 2
-        return if (idx < puzzle.solutionUci.size) puzzle.solutionUci[idx] else null
-    }
-
-    private fun applyUciToFen(fen: String, uci: String): String {
-        val parts = fen.split(" ", limit = 4)
-        if (parts.size < 4) return fen
-
-        val fromCol = uci[0] - 'a'
-        val fromRow = 8 - (uci[1] - '0')
-        val toCol = uci[2] - 'a'
-        val toRow = 8 - (uci[3] - '0')
-        val promotion = if (uci.length > 4) uci[4] else null
-
-        val board = parseBoard(parts[0])
-        val piece = board[fromRow][fromCol]
-        val side = parts[1]
-        val castling = parts[2]
-        val epSquare = parts[3]
-
-        var newEp = "-"
-
-        if (piece == 'P' && toCol != fromCol && board[toRow][toCol] == ' ') {
-            board[fromRow][toCol] = ' '
-        }
-
-        board[toRow][toCol] = piece
-        board[fromRow][fromCol] = ' '
-
-        if (piece == 'K' && kotlin.math.abs(toCol - fromCol) == 2) {
-            val dir = if (toCol > fromCol) 1 else -1
-            val rookFromCol = if (dir == 1) 7 else 0
-            val rookToCol = toCol - dir
-            board[toRow][rookToCol] = board[toRow][rookFromCol]
-            board[toRow][rookFromCol] = ' '
-        }
-
-        if (piece.uppercaseChar() == 'P' && kotlin.math.abs(toRow - fromRow) == 2) {
-            newEp = "${'a' + fromCol}${8 - (fromRow + toRow) / 2}"
-        }
-
-        if (promotion != null) {
-            board[toRow][toCol] = if (piece.isUpperCase()) promotion.uppercaseChar() else promotion.lowercaseChar()
-        }
-
-        val newCastling = updateCastling(piece, fromRow, fromCol, board, castling)
-        val newSide = if (side == "w") "b" else "w"
-
-        return "${boardToFen(board)} $newSide $newCastling $newEp 0 1"
-    }
-
-    private fun parseBoard(placement: String): MutableList<MutableList<Char>> {
-        return placement.split("/").map { rowStr ->
-            val row = mutableListOf<Char>()
-            for (c in rowStr) {
-                if (c.isDigit()) repeat(c - '0') { row.add(' ') }
-                else row.add(c)
-            }
-            row
-        }.toMutableList()
-    }
-
-    private fun updateCastling(piece: Char, row: Int, col: Int, board: MutableList<MutableList<Char>>, castling: String): String {
-        if (castling == "-") return "-"
-        var cr = castling
-        if (piece == 'K') {
-            cr = cr.replace('K', ' ').replace('Q', ' ').trim().replace(" ", "")
-        }
-        if (piece == 'k') {
-            cr = cr.replace('k', ' ').replace('q', ' ').trim().replace(" ", "")
-        }
-        if (piece == 'R' && row == 7) {
-            if (col == 7) cr = cr.replace('K', ' ')
-            if (col == 0) cr = cr.replace('Q', ' ')
-        }
-        if (piece == 'r' && row == 0) {
-            if (col == 7) cr = cr.replace('k', ' ')
-            if (col == 0) cr = cr.replace('q', ' ')
-        }
-        cr = cr.trim().replace(" ", "")
-        return cr.ifEmpty { "-" }
-    }
-
-    private fun boardToFen(board: MutableList<MutableList<Char>>): String {
-        return board.joinToString("/") { row ->
-            val sb = StringBuilder()
-            var empty = 0
-            for (c in row) {
-                if (c == ' ') empty++
-                else {
-                    if (empty > 0) { sb.append(empty); empty = 0 }
-                    sb.append(c)
-                }
-            }
-            if (empty > 0) sb.append(empty)
-            sb.toString()
+            board.makeMove(fromRow, fromCol, toRow, toCol, uci.getOrNull(4)?.uppercaseChar())
         }
     }
 }
