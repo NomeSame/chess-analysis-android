@@ -4,7 +4,7 @@ project("stockfish_jni" LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_library(stockfish_jni SHARED
+set(STOCKFISH_SOURCES
     stockfish_jni.cpp
     stockfish/benchmark.cpp
     stockfish/bitboard.cpp
@@ -31,55 +31,52 @@ add_library(stockfish_jni SHARED
     stockfish/syzygy/tbprobe.cpp
 )
 
-target_include_directories(stockfish_jni PRIVATE
-    stockfish
-    stockfish/nnue
-    stockfish/nnue/features
-    stockfish/syzygy
-    stockfish/incbin
-)
+function(add_stockfish_library target)
+    add_library(${target} SHARED ${STOCKFISH_SOURCES})
+    target_include_directories(${target} PRIVATE
+        stockfish
+        stockfish/nnue
+        stockfish/nnue/features
+        stockfish/syzygy
+        stockfish/incbin
+    )
+    # Also in debug builds: without NDEBUG the search runs every Stockfish assert. Target options
+    # come after the per-config flags, so this -O3 also beats RelWithDebInfo's -O2.
+    target_compile_definitions(${target} PRIVATE
+        NDEBUG
+        NNUE_EMBEDDING_OFF
+        USE_PTHREADS
+        USE_POPCOUNT
+    )
+    target_compile_options(${target} PRIVATE -O3 -flto=thin -fvisibility=hidden)
+    target_link_options(${target} PRIVATE -flto=thin -O3)
+    target_link_libraries(${target} android log)
 
-target_compile_definitions(stockfish_jni PRIVATE
-    NNUE_EMBEDDING_OFF
-    USE_PTHREADS
-    USE_POPCOUNT
-)
+    if(${ANDROID_ABI} STREQUAL "arm64-v8a")
+        # 8 = ARMv8; smaller values disable the sparse NNUE input layer.
+        target_compile_definitions(${target} PRIVATE IS_64BIT USE_NEON=8)
+    elseif(${ANDROID_ABI} STREQUAL "armeabi-v7a")
+        target_compile_definitions(${target} PRIVATE USE_NEON=7)
+    elseif(${ANDROID_ABI} STREQUAL "x86_64")
+        target_compile_definitions(${target} PRIVATE IS_64BIT USE_SSE41 USE_SSE3 USE_SSE2)
+        target_compile_options(${target} PRIVATE
+            -msse -msse2 -msse3 -mssse3 -msse4.1 -msse4.2 -mpopcnt)
+    elseif(${ANDROID_ABI} STREQUAL "x86")
+        target_compile_definitions(${target} PRIVATE USE_SSE41 USE_SSE3 USE_SSE2)
+        target_compile_options(${target} PRIVATE
+            -msse -msse2 -msse3 -mssse3 -msse4.1 -msse4.2 -mpopcnt)
+    endif()
+endfunction()
 
+add_stockfish_library(stockfish_jni)
+
+# Separate library because dotprod instructions crash (SIGILL) on CPUs without them;
+# StockfishLibrary.kt picks the matching one at runtime.
 if(${ANDROID_ABI} STREQUAL "arm64-v8a")
-    target_compile_definitions(stockfish_jni PRIVATE
-        IS_64BIT
-        USE_NEON=2
-    )
-elseif(${ANDROID_ABI} STREQUAL "armeabi-v7a")
-    target_compile_definitions(stockfish_jni PRIVATE
-        USE_NEON
-    )
-elseif(${ANDROID_ABI} STREQUAL "x86_64")
-    target_compile_definitions(stockfish_jni PRIVATE
-        IS_64BIT
-        USE_SSE41
-        USE_SSE3
-        USE_SSE2
-    )
-    target_compile_options(stockfish_jni PRIVATE
-        -msse -msse2 -msse3 -mssse3 -msse4.1 -msse4.2 -mpopcnt
-    )
-elseif(${ANDROID_ABI} STREQUAL "x86")
-    target_compile_definitions(stockfish_jni PRIVATE
-        USE_SSE41
-        USE_SSE3
-        USE_SSE2
-    )
-    target_compile_options(stockfish_jni PRIVATE
-        -msse -msse2 -msse3 -mssse3 -msse4.1 -msse4.2 -mpopcnt
-    )
+    add_stockfish_library(stockfish_jni_dotprod)
+    target_compile_definitions(stockfish_jni_dotprod PRIVATE USE_NEON_DOTPROD)
+    target_compile_options(stockfish_jni_dotprod PRIVATE -march=armv8-a+dotprod)
 endif()
-
-target_link_libraries(stockfish_jni
-    android
-    log
-)
-
 # --- AI Coach: on-device llama.cpp GGUF runner (built only when -DLLAMA_ENABLED=ON) ---
 # The source is cloned HERE at CMake configure time (not in a Gradle task): Android Studio's CMake
 # sync runs before Gradle's preBuild, so add_subdirectory() needs the dir to already exist. The tag

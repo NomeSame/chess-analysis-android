@@ -9,7 +9,7 @@ class StockfishEngine {
     companion object {
         private const val TAG = "StockfishEngine"
         init {
-            System.loadLibrary("stockfish_jni")
+            System.loadLibrary(StockfishLibrary.forThisDevice())
         }
 
         const val MIN_ELO = 50

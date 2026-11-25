@@ -156,7 +156,7 @@ class LiveAnalyzer(
             val rv = reviewReq
             if (rv != null) {
                 reviewReq = null
-                if (searching) { engine.stop(); drainUntilBestmove() }
+                if (searching) { engine.stop(); drainUntilBestmove(); searching = false }
                 engine.setElo(StockfishEngine.MAX_ELO, applyImmediately = true)
                 engine.setMultiPv(rv.multiPv)
                 val out = ArrayList<List<PvLine>>(rv.fens.size)
