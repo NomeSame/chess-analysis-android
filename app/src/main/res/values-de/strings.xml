@@ -165,8 +165,8 @@
     <string name="theory_white_plan">Plan Weiß</string>
     <string name="theory_black_plan">Plan Schwarz</string>
     <string name="theory_continuations">Wenn der Gegner spielt</string>
-    <string name="theory_left_line_fmt">Du hast die %1$s verlassen.</string>
-    <string name="theory_transposes_fmt">Überleitung in die %1$s.</string>
+    <string name="theory_left_line_fmt">Du hast die Linie „%1$s“ verlassen.</string>
+    <string name="theory_transposes_fmt">Überleitung zu: %1$s.</string>
     <string name="theory_still_book">Es ist weiterhin ein bekannter Theoriezug.</string>
     <string name="theory_off_book">Es gehört hier nicht zur bekannten Theorie.</string>
     <string name="theory_engine_label">Engine</string>

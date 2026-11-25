@@ -50,14 +50,16 @@ class TheoryController(
     }
 
     fun showTheoryList() {
-        val entries = TheoryRepository.all()
+        val entries = TheoryRepository.all().sortedWith(
+            compareBy(java.text.Collator.getInstance()) { it.getName() }
+        )
         if (entries.isEmpty()) {
             activity.findViewById<Button>(R.id.btnLearnTheory).visibility = View.GONE
             Snackbar.make(chessBoard, R.string.theory_none, Snackbar.LENGTH_LONG).show()
             return
         }
         activity.findViewById<Button>(R.id.btnLearnTheory).visibility = View.VISIBLE
-        val labels = entries.map { if (it.eco.isNotEmpty()) "${it.name}  (${it.eco})" else it.name }.toTypedArray()
+        val labels = entries.map { if (it.eco.isNotEmpty()) "${it.getName()}  (${it.eco})" else it.getName() }.toTypedArray()
         MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.theory_pick_title)
             .setItems(labels) { _, which -> enterTheory(entries[which]) }
@@ -101,16 +103,14 @@ class TheoryController(
         activity.findViewById<View>(R.id.coachPanel).visibility = View.VISIBLE
         val path = gameModel.effectiveUciPath()
         val sb = StringBuilder()
-        sb.append(if (entry.eco.isNotEmpty()) "${entry.name} (${entry.eco})" else entry.name)
+        sb.append(if (entry.eco.isNotEmpty()) "${entry.getName()} (${entry.eco})" else entry.getName())
         if (entry.getIdea().isNotEmpty()) sb.append("\n\n").append(entry.getIdea())
 
         if (gameModel.exploring) {
-            val named: Any? = TheoryRepository.lookup(path) ?: OpeningBook.openingName(path)
-            sb.append("\n\n").append(activity.getString(R.string.theory_left_line_fmt, entry.name))
+            val named = TheoryRepository.openingContaining(path)?.getName() ?: OpeningBook.exactOpeningName(path)
+            sb.append("\n\n").append(activity.getString(R.string.theory_left_line_fmt, entry.getName()))
             when {
-                named is TheoryRepository.Entry && named.name != entry.name ->
-                    sb.append(' ').append(activity.getString(R.string.theory_transposes_fmt, named.name))
-                named is String -> sb.append(' ').append(activity.getString(R.string.theory_transposes_fmt, named))
+                named != null && named != entry.getName() -> sb.append(' ').append(activity.getString(R.string.theory_transposes_fmt, named))
                 OpeningBook.isBookPath(path) -> sb.append(' ').append(activity.getString(R.string.theory_still_book))
                 else -> sb.append(' ').append(activity.getString(R.string.theory_off_book))
             }
@@ -123,6 +123,7 @@ class TheoryController(
                 sb.append('\n').append(activity.getString(R.string.theory_black_plan)).append(": ").append(entry.getBlackPlan())
             if (entry.getTrap().isNotEmpty())
                 sb.append("\n\n⚠ ").append(entry.getTrap())
+            if (entry.trapMoves.isNotEmpty()) sb.append('\n').append(entry.trapLine())
             val conts = TheoryRepository.continuationsFrom(path)
             if (conts.isNotEmpty()) {
                 sb.append("\n\n").append(activity.getString(R.string.theory_continuations)).append(':')

@@ -30,9 +30,21 @@ object TheoryRepository {
         val ideaDe: String = "",
         val whitePlanDe: String = "",
         val blackPlanDe: String = "",
-        val trapDe: String = ""
+        val trapDe: String = "",
+        val nameDe: String = "",
+        val trapMoves: List<String> = emptyList()   // SAN from the start position
     ) {
         val key: String get() = uciPath.joinToString(" ")
+
+        fun getName(locale: java.util.Locale = java.util.Locale.getDefault()): String =
+            if (locale.language == "de" && nameDe.isNotEmpty()) nameDe else name
+
+        /** Numbered trap line, with piece letters of the given language. */
+        fun trapLine(locale: java.util.Locale = java.util.Locale.getDefault()): String =
+            trapMoves.mapIndexed { i, san ->
+                val shown = if (locale.language == "de") germanSan(san) else san
+                if (i % 2 == 0) "${i / 2 + 1}.$shown" else shown
+            }.joinToString(" ")
 
         fun getIdea(locale: java.util.Locale = java.util.Locale.getDefault()): String =
             if (locale.language == "de" && ideaDe.isNotEmpty()) ideaDe else idea
@@ -48,7 +60,7 @@ object TheoryRepository {
     }
 
     @Volatile private var entries: List<Entry> = emptyList()
-    @Volatile private var byPrefix: Map<String, Entry> = emptyMap()
+    
     @Volatile private var loaded = false
 
     /** All openings, alphabetically by name (for the picker). Empty until [load]. */
@@ -64,7 +76,6 @@ object TheoryRepository {
             val json = ctx.assets.open(ASSET).bufferedReader().use { it.readText() }
             val arr = JSONArray(json)
             val list = ArrayList<Entry>(arr.length())
-            val prefix = HashMap<String, Entry>()
             var skipped = 0
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
@@ -83,19 +94,19 @@ object TheoryRepository {
                     ideaDe = o.optString("ideaDe", ""),
                     whitePlanDe = o.optString("plansWhiteDe", ""),
                     blackPlanDe = o.optString("plansBlackDe", ""),
-                    trapDe = o.optString("trapDe", "")
+                    trapDe = o.optString("trapDe", ""),
+                    nameDe = o.optString("nameDe", ""),
+                    trapMoves = o.optJSONArray("trapMoves")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
                 )
                 list.add(e)
-                prefix[e.key] = e
             }
             list.sortBy { it.name }
             entries = list
-            byPrefix = prefix
             loaded = true
             Log.i(TAG, "Loaded ${list.size} theory entries ($skipped skipped)")
         } catch (e: Exception) {
             Log.e(TAG, "load failed", e)
-            entries = emptyList(); byPrefix = emptyMap(); loaded = true
+            entries = emptyList(); loaded = true
         }
     }
 
@@ -109,18 +120,20 @@ object TheoryRepository {
         val res = LinkedHashMap<String, String>()
         for (e in entries) {
             if (e.uciPath.size > n && e.uciPath.subList(0, n) == uciPath) {
-                res.putIfAbsent(e.uciPath[n], e.name)
+                res.putIfAbsent(e.uciPath[n], e.getName())
             }
         }
         return res.entries.map { it.key to it.value }
     }
 
-    /** The most specific curated entry whose mainline the given UCI path matches as a prefix, or null. */
-    fun lookup(uciPath: List<String>): Entry? {
-        if (byPrefix.isEmpty() || uciPath.isEmpty()) return null
-        for (len in uciPath.size downTo 1) {
-            byPrefix[uciPath.subList(0, len).joinToString(" ")]?.let { return it }
-        }
-        return null
-    }
+    /** The opening whose mainline the whole path still follows; null once the path has left every mainline. */
+    fun openingContaining(uciPath: List<String>): Entry? =
+        if (uciPath.isEmpty()) null
+        else entries.filter { it.uciPath.size >= uciPath.size && it.uciPath.subList(0, uciPath.size) == uciPath }
+            .minByOrNull { it.uciPath.size }
+
+    private val germanPieces = mapOf('Q' to 'D', 'R' to 'T', 'B' to 'L', 'N' to 'S')
+
+    private fun germanSan(san: String): String =
+        san.replace("O-O", "0-0").map { germanPieces[it] ?: it }.joinToString("")
 }

@@ -167,8 +167,8 @@
     <string name="theory_white_plan">White\'s plan</string>
     <string name="theory_black_plan">Black\'s plan</string>
     <string name="theory_continuations">If the opponent plays</string>
-    <string name="theory_left_line_fmt">You left the %1$s.</string>
-    <string name="theory_transposes_fmt">This transposes into the %1$s.</string>
+    <string name="theory_left_line_fmt">You left the line “%1$s”.</string>
+    <string name="theory_transposes_fmt">This leads into: %1$s.</string>
     <string name="theory_still_book">It is still a known book move.</string>
     <string name="theory_off_book">It is not part of known theory here.</string>
     <string name="theory_engine_label">Engine</string>

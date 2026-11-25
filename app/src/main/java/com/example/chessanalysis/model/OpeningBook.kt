@@ -131,6 +131,9 @@ object OpeningBook {
     fun isBookPath(uciPath: List<String>): Boolean =
         uciPath.isNotEmpty() && !uciPath.contains("") && prefixes.contains(uciPath.joinToString(" "))
 
+    /** Name of the opening reached by exactly this path, or null when the path has left named theory. */
+    fun exactOpeningName(uciPath: List<String>): String? = lineNames[uciPath.joinToString(" ")]
+
     /** Opening name for a UCI path, if known: the most specific (longest) named prefix. Null if none. */
     fun openingName(uciPath: List<String>): String? {
         if (lineNames.isEmpty() || uciPath.isEmpty() || uciPath.contains("")) return null
