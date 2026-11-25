@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
+import com.example.chessanalysis.R
 
 class AccuracyTrendView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
@@ -15,23 +16,25 @@ class AccuracyTrendView @JvmOverloads constructor(
     private var data: List<Double> = emptyList()
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL; color = Color.rgb(0x19, 0x76, 0xD2)
+        style = Paint.Style.FILL; color = context.getColor(R.color.accent_container)
     }
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.rgb(0x21, 0x96, 0xF3); strokeWidth = 3f
+        style = Paint.Style.STROKE; color = context.getColor(R.color.accent); strokeWidth = 2f * resources.displayMetrics.density
     }
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.rgb(0x55, 0x55, 0x55); strokeWidth = 1f
+        style = Paint.Style.STROKE; color = context.getColor(R.color.outline_soft); strokeWidth = 1f
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(0x99, 0x99, 0x99); textSize = 28f
+        color = context.getColor(R.color.text_secondary); textSize = 12f * resources.displayMetrics.scaledDensity
     }
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL; color = Color.rgb(0x2A, 0x2A, 0x2A)
+        style = Paint.Style.FILL; color = context.getColor(R.color.surface)
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL; color = Color.rgb(0x21, 0x96, 0xF3)
+        style = Paint.Style.FILL; color = context.getColor(R.color.accent)
     }
+
+    init { roundCorners(16f) }
 
     fun setData(values: List<Double>) {
         data = values
@@ -41,7 +44,8 @@ class AccuracyTrendView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val padL = 40f; val padR = 16f; val padT = 16f; val padB = 24f
+        val d = resources.displayMetrics.density
+        val padL = 40f * d; val padR = 16f * d; val padT = 16f * d; val padB = 16f * d
         val plotW = w - padL - padR
         val plotH = h - padT - padB
 
@@ -55,7 +59,7 @@ class AccuracyTrendView @JvmOverloads constructor(
         for (pct in listOf(0, 25, 50, 75, 100)) {
             val y = padT + plotH * (1f - pct / 100f)
             canvas.drawLine(padL, y, w - padR, y, gridPaint)
-            canvas.drawText("$pct", 4f, y + 8f, textPaint)
+            canvas.drawText("$pct", 10f * d, y + 4f * d, textPaint)
         }
 
         if (data.size < 2) return
@@ -76,7 +80,7 @@ class AccuracyTrendView @JvmOverloads constructor(
         for (i in 1 until data.size) line.lineTo(xAt(i), yAt(data[i]))
         canvas.drawPath(line, linePaint)
 
-        val dotR = 6f
+        val dotR = 3f * d
         for (i in data.indices) canvas.drawCircle(xAt(i), yAt(data[i]), dotR, dotPaint)
     }
 }

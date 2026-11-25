@@ -5,7 +5,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.*
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.widget.SwitchCompat
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -42,19 +42,17 @@ class SettingsDrawerController(
     lateinit var swAnalysisArrows: SwitchCompat
 
     companion object {
-        // Rendered on the hardcoded-white end drawer; must stay dark even in dark mode (white-on-white bug).
-        internal val DRAWER_TEXT_COLOR = 0xFF212121.toInt()
-        internal val DRAWER_RADIO_ACTIVE = 0xFF1976D2.toInt()
-        internal val DRAWER_RADIO_IDLE = 0xFF616161.toInt()
+        // The drawer surface is always dark, so these stay light in every system mode.
+        internal val DRAWER_TEXT_COLOR = 0xFFF1F3F6.toInt()
+        internal val DRAWER_RADIO_ACTIVE = 0xFFE9CFA0.toInt()
+        internal val DRAWER_RADIO_IDLE = 0xFFAEB7C4.toInt()
 
         internal fun drawerRadioButton(activity: android.app.Activity, text: String): RadioButton =
             RadioButton(activity).apply {
                 this.text = text
-                textSize = 15f
+                textSize = 16f
+                minHeight = (48 * resources.displayMetrics.density).toInt()
                 setTextColor(DRAWER_TEXT_COLOR)
-                // The unselected radio ball is normally tinted with colorControlNormal, which is white in
-                // dark mode → invisible on the white drawer (only the selected ball showed). Pin explicit
-                // colors for both states.
                 buttonTintList = android.content.res.ColorStateList(
                     arrayOf(
                         intArrayOf(android.R.attr.state_checked),
@@ -67,7 +65,8 @@ class SettingsDrawerController(
 
     fun setupSettingsDrawer() {
         val lp = activity.settingsDrawer.layoutParams as DrawerLayout.LayoutParams
-        lp.width = activity.resources.displayMetrics.widthPixels * 2 / 3
+        val dm = activity.resources.displayMetrics
+        lp.width = minOf(dm.widthPixels * 86 / 100, (400 * dm.density).toInt())
         lp.gravity = GravityCompat.END
         activity.settingsDrawer.layoutParams = lp
 
@@ -263,13 +262,13 @@ class SettingsDrawerController(
         val en = activity.findViewById<TextView>(R.id.langEn)
         val de = activity.findViewById<TextView>(R.id.langDe)
         val isGerman = AppCompatDelegate.getApplicationLocales().toLanguageTags().startsWith("de")
-        val d = activity.resources.displayMetrics.density
-        val accent = 0xFF1976D2.toInt()
+        val accent = activity.getColor(R.color.accent)
+        val onAccent = activity.getColor(R.color.on_accent)
 
-        en.background = ViewFactory.segBg(!isGerman, left = true, d)
-        de.background = ViewFactory.segBg(isGerman, left = false, d)
-        en.setTextColor(if (!isGerman) Color.WHITE else accent)
-        de.setTextColor(if (isGerman) Color.WHITE else accent)
+        en.background = ViewFactory.segBg(!isGerman, left = true, activity)
+        de.background = ViewFactory.segBg(isGerman, left = false, activity)
+        en.setTextColor(if (!isGerman) onAccent else accent)
+        de.setTextColor(if (isGerman) onAccent else accent)
 
         en.setOnClickListener { if (isGerman) setAppLanguage("en") }
         de.setOnClickListener { if (!isGerman) setAppLanguage("de") }
@@ -297,7 +296,7 @@ class SettingsDrawerController(
             return
         }
         if (settingsRepo.bookPrompted) return
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.book_download_title)
             .setMessage(activity.getString(R.string.book_download_message, OpeningBookManager.ESTIMATED_MB))
             .setNegativeButton(R.string.book_download_skip) { _, _ ->

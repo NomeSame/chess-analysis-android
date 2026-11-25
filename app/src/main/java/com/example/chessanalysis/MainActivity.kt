@@ -11,7 +11,7 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.app.AppCompatActivity
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.ViewModelProvider
@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private var lichessExplorer: LichessExplorer? = null
     internal lateinit var theoryController: TheoryController
     private lateinit var dashboardController: DashboardController
+    internal lateinit var navigation: MainNavigationController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,6 +101,7 @@ class MainActivity : AppCompatActivity() {
         historyController = GameHistoryController(this, gameModel, chessBoard, settingsRepo)
         dashboardController = DashboardController(this)
         findViewById<LinearLayout>(R.id.llDashboard).let { dashboardController.attach(it) }
+        navigation = MainNavigationController(this) { dashboardController.refresh() }.also { it.attach() }
         liveGameSaveController = LiveGameSaveController(
             context = this,
             gameModel = gameModel,
@@ -127,7 +129,7 @@ class MainActivity : AppCompatActivity() {
         analyzer.onUpdate = { fen, lines -> runOnUiThread { analysisController.renderAnalysis(fen, lines) } }
 
         chessBoard.onBadgeLongPress = { cls, tooltipText ->
-            if (cls != null) AlertDialog.Builder(this).setTitle(cls.label).setMessage(tooltipText ?: cls.label).setPositiveButton("OK", null).show()
+            if (cls != null) MaterialAlertDialogBuilder(this).setTitle(cls.label).setMessage(tooltipText ?: cls.label).setPositiveButton("OK", null).show()
         }
 
         chessBoard.onSquareTap = { row, col ->
@@ -178,7 +180,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnExportPgn).setOnClickListener { importController.exportCurrentPgn() }
         findViewById<Button>(R.id.btnLearnTheory).setOnClickListener { theoryController.showTheoryPicker() }
         findViewById<ImageButton>(R.id.btnSettings).setOnClickListener { drawerLayout.openDrawer(settingsDrawer) }
-        findViewById<TextView>(R.id.btnResign).setOnClickListener { gamePlayController.resign() }
+        findViewById<View>(R.id.btnResign).setOnClickListener { gamePlayController.resign() }
 
         AiCoachManager.init(this)
         ScreenshotImporter.init(this)
@@ -255,9 +257,9 @@ class MainActivity : AppCompatActivity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (puzzleController.isActive) { puzzleController.exitPuzzleMode(); return }
+        if (puzzleController.isActive && !drawerLayout.isDrawerOpen(settingsDrawer)) { puzzleController.exitPuzzleMode(); return }
         if (drawerLayout.isDrawerOpen(settingsDrawer)) drawerLayout.closeDrawer(settingsDrawer)
-        else super.onBackPressed()
+        else if (!navigation.backToBoard()) super.onBackPressed()
     }
 
     override fun onDestroy() {

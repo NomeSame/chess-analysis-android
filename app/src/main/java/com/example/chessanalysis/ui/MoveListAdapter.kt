@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import com.example.chessanalysis.R
 import com.example.chessanalysis.model.MoveClass
 import com.example.chessanalysis.state.MoveItem
 
@@ -31,7 +32,6 @@ class MoveListAdapter(
         val moveText = TextView(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             textSize = 14f
-            setTextColor(Color.WHITE)
             maxLines = 1
         }
         val badge = TextView(context).apply {
@@ -49,7 +49,7 @@ class MoveListAdapter(
             layoutParams = RecyclerView.LayoutParams(
                 RecyclerView.LayoutParams.WRAP_CONTENT,
                 RecyclerView.LayoutParams.MATCH_PARENT
-            )
+            ).apply { marginEnd = context.dp(6) }
             addView(moveText)
             addView(badge)
         }
@@ -60,12 +60,15 @@ class MoveListAdapter(
         val item = items[position]
         holder.moveText.text = item.displayText
         val selected = position == selectedPosition
+        holder.moveText.setTextColor(
+            holder.container.context.getColor(if (selected) R.color.on_accent else R.color.text_primary)
+        )
         holder.moveText.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
         holder.container.background = roundedBackground(
-            if (selected) 0xFF1976D2.toInt()
-            else if (item.isLast && position > 0) 0xFF424242.toInt()
-            else 0xFF333333.toInt(),
-            holder.container.context.dp(7).toFloat()
+            if (selected) holder.container.context.getColor(R.color.accent)
+            else if (item.isLast && position > 0) holder.container.context.getColor(R.color.surface_high)
+            else holder.container.context.getColor(R.color.surface),
+            holder.container.context.dp(12).toFloat()
         )
         bindBadge(holder.badge, item.moveClass)
         holder.itemView.setOnClickListener { onPositionSelected(item.position) }

@@ -5,6 +5,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.lifecycle.lifecycleScope
 import com.example.chessanalysis.MainActivity
 import com.example.chessanalysis.R
@@ -37,7 +38,7 @@ class AiCoachController(
         val container = activity.findViewById<LinearLayout>(R.id.llAiCoachCards)
         container.removeAllViews()
         val d = activity.resources.displayMetrics.density
-        val accent = 0xFF1976D2.toInt()
+        val accent = activity.getColor(R.color.accent)
         val active = AiCoachManager.getActiveModeRaw(activity)
 
         // AICOACH-2: Toggle on/off switch
@@ -52,11 +53,11 @@ class AiCoachController(
         val toggleLabel = TextView(activity).apply {
             text = activity.getString(R.string.ai_coach_toggle)
             textSize = 15f
-            setTextColor(0xFF212121.toInt())
+            setTextColor(activity.getColor(R.color.text_primary))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         toggleRow.addView(toggleLabel)
-        val coachSwitch = android.widget.Switch(activity)
+        val coachSwitch = com.google.android.material.materialswitch.MaterialSwitch(activity)
         coachSwitch.isChecked = active != AiCoachMode.NONE
         coachSwitch.isEnabled = LlamaRunner.isAvailable || active != AiCoachMode.NONE
         coachSwitch.setOnCheckedChangeListener { _, isOn ->
@@ -65,7 +66,7 @@ class AiCoachController(
                 if (LlamaRunner.isAvailable && !AiCoachManager.isModelDownloaded(activity, AiCoachMode.GEMMA_1B)) {
                     val info = AiCoachManager.getModelInfo(AiCoachMode.GEMMA_1B) ?: return@setOnCheckedChangeListener
                     val title = activity.getString(R.string.ai_coach_gemma_1b_title)
-                    androidx.appcompat.app.AlertDialog.Builder(activity)
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(activity)
                         .setTitle(activity.getString(R.string.ai_coach_download_dialog_title, title))
                         .setMessage(activity.getString(R.string.ai_coach_download_dialog_msg, title, info.expectedSizeMb.toString()))
                         .setPositiveButton(R.string.ai_coach_download_dialog_download) { dlg, _ ->
@@ -109,7 +110,7 @@ class AiCoachController(
             toggleRow.addView(TextView(activity).apply {
                 text = activity.getString(R.string.ai_coach_build_disabled)
                 textSize = 11f
-                setTextColor(0xFF9E9E9E.toInt())
+                setTextColor(activity.getColor(R.color.text_secondary))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = (8 * d).toInt() }
@@ -123,7 +124,7 @@ class AiCoachController(
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, (1 * d).toInt()
             ).apply { topMargin = (4 * d).toInt(); bottomMargin = (4 * d).toInt() }
-            setBackgroundColor(0xFFE0E0E0.toInt())
+            setBackgroundColor(activity.getColor(R.color.outline_soft))
         })
 
         val selBg = android.util.TypedValue()
@@ -143,7 +144,7 @@ class AiCoachController(
             }
             val bullet = TextView(activity).apply {
                 text = if (isActive) "\u25CF" else "\u25CB"
-                setTextColor(if (isActive) accent else 0xFF9E9E9E.toInt())
+                setTextColor(if (isActive) accent else activity.getColor(R.color.text_secondary))
                 textSize = 16f
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -157,7 +158,7 @@ class AiCoachController(
             col.addView(TextView(activity).apply {
                 text = aiCoachTitle(mode)
                 textSize = 15f
-                setTextColor(if (isActive) 0xFF212121.toInt() else 0xFF424242.toInt())
+                setTextColor(if (isActive) activity.getColor(R.color.text_primary) else activity.getColor(R.color.text_secondary))
             })
             val subTv = TextView(activity).apply {
                 textSize = 12f
@@ -190,7 +191,7 @@ class AiCoachController(
 
     private fun aiCoachSubColor(mode: AiCoachMode): Int =
         if (mode == AiCoachMode.GEMMA_1B && AiCoachManager.isModelDownloaded(activity, mode))
-            0xFF4CAF50.toInt() else 0xFF9E9E9E.toInt()
+            activity.getColor(R.color.positive) else activity.getColor(R.color.text_secondary)
 
     private fun onAiCoachBulletClick(mode: AiCoachMode, subTv: TextView) {
         when (mode) {
@@ -209,7 +210,7 @@ class AiCoachController(
             activity.getString(R.string.ai_coach_choose_folder),
             activity.getString(R.string.ai_coach_pick_downloaded)
         )
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.ai_coach_model_source_title)
             .setItems(items) { _, which ->
                 if (which == 0) launchFolderPicker()
@@ -315,7 +316,7 @@ class AiCoachController(
     private fun showGemmaDownloadDialog(mode: AiCoachMode, subTv: TextView) {
         val info = AiCoachManager.getModelInfo(mode) ?: return
         val title = aiCoachTitle(mode)
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(activity.getString(R.string.ai_coach_download_dialog_title, title))
             .setMessage(activity.getString(R.string.ai_coach_download_dialog_msg, title, info.expectedSizeMb.toString()))
             .setPositiveButton(R.string.ai_coach_download_dialog_download) { dlg, _ ->
@@ -343,7 +344,7 @@ class AiCoachController(
     private fun startGemmaDownload(mode: AiCoachMode, subTv: TextView) {
         if (!hasStoragePermission()) return
         gemmaDownloading = true
-        subTv.setTextColor(0xFF1976D2.toInt())
+        subTv.setTextColor(activity.getColor(R.color.accent))
         subTv.text = activity.getString(R.string.ai_coach_downloading_fmt, 0)
         activity.lifecycleScope.launch {
             try {
@@ -397,7 +398,7 @@ class AiCoachController(
 
         val exampleTv = TextView(activity).apply {
             textSize = 11f
-            setTextColor(0xFF9E9E9E.toInt())
+            setTextColor(activity.getColor(R.color.text_secondary))
             typeface = android.graphics.Typeface.MONOSPACE
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -434,7 +435,7 @@ class AiCoachController(
             AiCoachManager.setApiKey(activity, keyField.text.toString().trim())
         }
 
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.ai_coach_api_title)
             .setView(root)
             .setPositiveButton(R.string.ai_coach_api_save, null)

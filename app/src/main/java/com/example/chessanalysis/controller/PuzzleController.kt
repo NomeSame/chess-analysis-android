@@ -5,7 +5,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.lifecycle.lifecycleScope
 import com.example.chessanalysis.MainActivity
 import com.example.chessanalysis.R
@@ -56,18 +56,19 @@ class PuzzleController(
         btnPuzzleSkip.setOnClickListener { skipPuzzle() }
         btnPuzzleHint = activity.findViewById(R.id.btnPuzzleHint)
         btnPuzzleHint.setOnClickListener { showHint() }
-        activity.findViewById<android.widget.ImageButton>(R.id.btnPuzzles).setOnClickListener { showPuzzleSetupDialog() }
+        activity.findViewById<View>(R.id.btnPuzzles).setOnClickListener { showPuzzleSetupDialog() }
     }
 
     fun showPuzzleSetupDialog() {
         val container = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 16, 24, 16)
+            val p = (20 * resources.displayMetrics.density).toInt()
+            setPadding(p, p / 2, p, p / 2)
         }
 
         container.addView(TextView(activity).apply {
             text = activity.getString(R.string.puzzle_elo_min) + " — " + activity.getString(R.string.puzzle_elo_max)
-            setTextColor(0xFFCCCCCC.toInt())
+            setTextColor(activity.getColor(R.color.text_primary))
             textSize = 15f
         })
 
@@ -81,7 +82,7 @@ class PuzzleController(
 
         val tvElo = TextView(activity).apply {
             text = "600 — 3600"
-            setTextColor(0xFF888888.toInt())
+            setTextColor(activity.getColor(R.color.text_secondary))
             textSize = 13f
         }
         container.addView(tvElo)
@@ -92,19 +93,19 @@ class PuzzleController(
         // Puzzle count
         container.addView(TextView(activity).apply {
             text = activity.getString(R.string.puzzle_count)
-            setTextColor(0xFFCCCCCC.toInt())
+            setTextColor(activity.getColor(R.color.text_primary))
             textSize = 15f
             setPadding(0, 16, 0, 4)
         })
-        val countSwitch = android.widget.Switch(activity).apply {
+        val countSwitch = com.google.android.material.materialswitch.MaterialSwitch(activity).apply {
             text = activity.getString(R.string.puzzle_count_infinite)
             isChecked = puzzleCountInfinite
-            setTextColor(0xFFDDDDDD.toInt())
+            setTextColor(activity.getColor(R.color.text_primary))
         }
         container.addView(countSwitch)
         val tvCount = TextView(activity).apply {
             text = if (puzzleCountInfinite) "∞" else puzzleCountLimit.toString()
-            setTextColor(0xFF888888.toInt())
+            setTextColor(activity.getColor(R.color.text_secondary))
             textSize = 13f
         }
         container.addView(tvCount)
@@ -130,7 +131,7 @@ class PuzzleController(
 
         container.addView(TextView(activity).apply {
             text = activity.getString(R.string.puzzle_themes)
-            setTextColor(0xFFCCCCCC.toInt())
+            setTextColor(activity.getColor(R.color.text_primary))
             textSize = 15f
             setPadding(0, 16, 0, 4)
         })
@@ -138,11 +139,11 @@ class PuzzleController(
         val themeCbs = mutableMapOf<PuzzleThemeGroup, android.widget.CheckBox>()
         LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(Button(activity).apply {
+            addView(com.google.android.material.button.MaterialButton(activity, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
                 text = activity.getString(R.string.puzzle_select_all)
                 setOnClickListener { themeCbs.values.forEach { it.isChecked = true } }
             })
-            addView(Button(activity).apply {
+            addView(com.google.android.material.button.MaterialButton(activity, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
                 text = activity.getString(R.string.puzzle_deselect_all)
                 setOnClickListener { themeCbs.values.forEach { it.isChecked = false } }
             })
@@ -152,7 +153,7 @@ class PuzzleController(
             val cb = android.widget.CheckBox(activity).apply {
                 text = activity.getString(group.displayNameRes)
                 isChecked = true
-                setTextColor(0xFFDDDDDD.toInt())
+                setTextColor(activity.getColor(R.color.text_primary))
             }
             themeCbs[group] = cb
             container.addView(cb)
@@ -160,7 +161,7 @@ class PuzzleController(
 
         val scroll = android.widget.ScrollView(activity).apply { addView(container) }
 
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.puzzle_setup_title)
             .setView(scroll)
             .setPositiveButton(R.string.puzzle_start) { _, _ ->
@@ -192,6 +193,7 @@ class PuzzleController(
             chessBoard.setupMode = false
             activity.findViewById<Button>(R.id.btnSetupMode).text = activity.getString(R.string.setup_board)
         }
+        activity.navigation.showBoard()
         activity.analysisController.exitReviewMode()
         gameModel.vsEngine = false
         puzzleMode = true
@@ -311,7 +313,7 @@ class PuzzleController(
     }
 
     private fun showPuzzleWrongPopup(played: String, expected: String) {
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.puzzle_wrong)
             .setMessage(R.string.puzzle_wrong_msg)
             .setPositiveButton(R.string.puzzle_try_again) { _, _ ->
@@ -333,7 +335,7 @@ class PuzzleController(
         val msg = activity.getString(R.string.puzzle_progress_fmt, puzzlesSolvedInSession, total)
         val remainingText = if (puzzleCountRemaining > 0)
             "\n${activity.getString(R.string.puzzle_remaining_fmt, puzzleCountRemaining)}" else ""
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.puzzle_complete)
             .setMessage(msg + remainingText)
             .setPositiveButton(
@@ -359,7 +361,7 @@ class PuzzleController(
             val formatted = chessBoard.formatUciMove(uci)
             sb.append(formatted).append(if (i % 2 == 1) " " else "  ")
         }
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.puzzle_give_up)
             .setMessage(sb.toString())
             .setPositiveButton(R.string.puzzle_retry) { _, _ ->
@@ -424,7 +426,7 @@ class PuzzleController(
     }
 
     private fun downloadMorePuzzles() {
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.puzzle_download_title)
             .setMessage(R.string.puzzle_download_msg)
             .setPositiveButton(R.string.puzzle_download_start) { _, _ ->

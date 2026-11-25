@@ -1,0 +1,468 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp">
+
+        <TextView
+            android:id="@+id/tvStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:accessibilityLiveRegion="polite"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/initializing"
+            android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+        <ImageButton
+            android:id="@+id/btnSettings"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/settings_title"
+            android:scaleType="center"
+            android:src="@drawable/ic_settings"
+            android:tint="@color/text_secondary" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/llAnalysisProgress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone">
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/pbAnalysis"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:max="100"
+            app:trackColor="@color/surface_high"
+            app:trackCornerRadius="3dp"
+            app:trackThickness="6dp" />
+
+        <TextView
+            android:id="@+id/tvAnalysisProgress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:fontFeatureSettings="tnum"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ScrollView
+            android:id="@+id/pageBoard"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="@dimen/page_side"
+                android:paddingEnd="@dimen/page_side"
+                android:paddingBottom="24dp">
+
+                <com.example.chessanalysis.ui.EvalChartView
+                    android:id="@+id/evalChart"
+                    android:layout_width="match_parent"
+                    android:layout_height="88dp"
+                    android:layout_marginBottom="12dp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvPuzzleSide"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="?attr/textAppearanceTitleLarge"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tvPuzzleTheme"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="14sp"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tvPuzzleRating"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:textColor="@color/accent"
+                            android:textSize="14sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/btnPuzzleSkip"
+                        style="@style/Widget.Material3.Button.TonalButton.Icon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/puzzle_skip"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_skip" app:iconGravity="textStart" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvEloLevel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center"
+                    android:textColor="@color/accent"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <com.example.chessanalysis.ui.ChessBoardView
+                    android:id="@+id/chessBoard"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <Button
+                    android:id="@+id/btnPuzzleHint"
+                    style="@style/Widget.Material3.Button.TonalButton.Icon"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/hint"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_hint" app:iconGravity="textStart" />
+
+                <LinearLayout
+                    android:id="@+id/clockRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tvClockWhite"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="center"
+                        android:padding="8dp"
+                        android:text="10:00"
+                        android:textSize="24sp" />
+
+                    <TextView
+                        android:id="@+id/tvClockDivider"
+                        android:layout_width="8dp"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        android:id="@+id/tvClockBlack"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="center"
+                        android:padding="8dp"
+                        android:text="10:00"
+                        android:textSize="24sp" />
+                </LinearLayout>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/moveListRecycler"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:clipToPadding="false"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/navButtonsRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="horizontal">
+
+                    <ImageButton android:id="@+id/btnPrev" style="@style/Widget.Chess.Tool" android:contentDescription="@string/cd_prev" android:src="@drawable/ic_prev" />
+                    <ImageButton android:id="@+id/btnNext" style="@style/Widget.Chess.Tool" android:contentDescription="@string/cd_next" android:src="@drawable/ic_next" />
+                    <ImageButton android:id="@+id/btnResetView" style="@style/Widget.Chess.Tool" android:contentDescription="@string/cd_reset" android:src="@drawable/ic_to_end" />
+                    <ImageButton android:id="@+id/btnFlipBoard" style="@style/Widget.Chess.Tool" android:contentDescription="@string/cd_flip" android:src="@drawable/ic_flip" />
+                    <ImageButton android:id="@+id/btnUndo" style="@style/Widget.Chess.Tool" android:contentDescription="@string/cd_undo" android:src="@drawable/ic_undo" />
+                    <ImageButton android:id="@+id/btnHint" style="@style/Widget.Chess.Tool" android:contentDescription="@string/hint" android:src="@drawable/ic_hint" android:tint="@color/accent" />
+                    <ImageButton android:id="@+id/btnResign" style="@style/Widget.Chess.Tool" android:contentDescription="@string/btn_resign" android:src="@drawable/ic_flag" android:tint="@color/danger" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnReviewAnalyze"
+                    style="@style/Widget.Material3.Button.Icon"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/analyze_game"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_play" app:iconGravity="textStart" />
+
+                <LinearLayout
+                    android:id="@+id/coachPanel"
+                    style="@style/Widget.Chess.Card"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/coach_title"
+                            android:textAppearance="?attr/textAppearanceLabelLarge"
+                            android:textColor="@color/accent" />
+
+                        <TextView
+                            android:id="@+id/tvCoachStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvCoachBody"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingMultiplier="1.25"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/moveBarsContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <com.example.chessanalysis.ui.MoveEvalBar android:id="@+id/mb1" android:layout_width="match_parent" android:layout_height="36dp" android:layout_marginTop="12dp" />
+                    <com.example.chessanalysis.ui.MoveEvalBar android:id="@+id/mb2" android:layout_width="match_parent" android:layout_height="36dp" android:layout_marginTop="4dp" />
+                    <com.example.chessanalysis.ui.MoveEvalBar android:id="@+id/mb3" android:layout_width="match_parent" android:layout_height="36dp" android:layout_marginTop="4dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/countsPanel"
+                    style="@style/Widget.Chess.Card"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="@string/color_white" android:textColor="@color/text_secondary" android:textSize="14sp" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="@string/color_black" android:textColor="@color/text_secondary" android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView android:id="@+id/tvAccWhite" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:textColor="@color/accent" android:textSize="28sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tvAccBlack" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:textColor="@color/accent" android:textSize="28sp" android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/countsRows"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnExportPgn"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/export_pgn"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/homeActionsRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <Button android:id="@+id/btnNewGame" style="@style/Widget.Material3.Button.Icon" android:layout_width="0dp" android:layout_height="56dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:text="@string/new_game" app:icon="@drawable/ic_add" app:iconGravity="textStart" />
+                    <Button android:id="@+id/btnSetupMode" style="@style/Widget.Material3.Button.TonalButton.Icon" android:layout_width="0dp" android:layout_height="56dp" android:layout_marginStart="4dp" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:text="@string/setup_board" app:icon="@drawable/ic_edit" app:iconGravity="textStart" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/savedGameActionsRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button android:id="@+id/btnSaveGame" style="@style/Widget.Material3.Button.TextButton.Icon" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:contentDescription="@string/saved_game_save_cd" android:ellipsize="end" android:maxLines="1" android:text="@string/saved_game_save" app:icon="@drawable/ic_save" app:iconGravity="textStart" />
+                    <Button android:id="@+id/btnSavedGames" style="@style/Widget.Material3.Button.TextButton.Icon" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:contentDescription="@string/saved_game_load_cd" android:ellipsize="end" android:maxLines="1" android:text="@string/saved_game_load" app:icon="@drawable/ic_folder" app:iconGravity="textStart" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/pageGames"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="@dimen/page_side"
+                android:paddingEnd="@dimen/page_side"
+                android:paddingBottom="24dp">
+
+                <LinearLayout
+                    android:id="@+id/historyImportRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button android:id="@+id/btnImportHistory" style="@style/Widget.Material3.Button" android:layout_width="0dp" android:layout_height="56dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:text="@string/import_history" />
+                    <Button android:id="@+id/btnExportHistory" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="56dp" android:layout_marginStart="4dp" android:layout_weight="1" android:text="@string/export_history" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnExportPgnHistory"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/export_pgn" />
+
+                <TextView
+                    android:id="@+id/tvGameHistoryHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/game_history"
+                    android:textAppearance="?attr/textAppearanceTitleLarge"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tvHistoryEmpty"
+                    style="@style/Widget.Chess.Card"
+                    android:gravity="center"
+                    android:text="@string/history_empty"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="16sp" />
+
+                <LinearLayout
+                    android:id="@+id/lvGameHistory"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/pageTraining"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/historyHeaderRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="@dimen/page_side"
+                android:paddingEnd="@dimen/page_side"
+                android:paddingBottom="24dp">
+
+                <LinearLayout style="@style/Widget.Chess.Card">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/puzzles" android:textAppearance="?attr/textAppearanceTitleLarge" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/training_puzzles_desc" android:textColor="@color/text_secondary" android:textSize="16sp" />
+                    <Button android:id="@+id/btnPuzzles" style="@style/Widget.Material3.Button.Icon" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="12dp" android:text="@string/training_start" app:icon="@drawable/ic_puzzle" app:iconGravity="textStart" />
+                </LinearLayout>
+
+                <LinearLayout style="@style/Widget.Chess.Card">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/learn_theory" android:textAppearance="?attr/textAppearanceTitleLarge" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/training_theory_desc" android:textColor="@color/text_secondary" android:textSize="16sp" />
+                    <Button android:id="@+id/btnLearnTheory" style="@style/Widget.Material3.Button.TonalButton.Icon" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="12dp" android:text="@string/training_choose" app:icon="@drawable/ic_school" app:iconGravity="textStart" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/pageStats"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/llDashboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="@dimen/page_side"
+                android:paddingEnd="@dimen/page_side"
+                android:paddingBottom="24dp" />
+        </ScrollView>
+    </FrameLayout>
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/bottomNav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/surface"
+        app:elevation="0dp"
+        app:labelVisibilityMode="labeled"
+        app:menu="@menu/bottom_nav" />
+</LinearLayout>

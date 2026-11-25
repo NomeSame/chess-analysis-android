@@ -312,4 +312,21 @@
     <string name="saved_game_blocked">Saving is disabled in this mode.</string>
     <string name="saved_game_load_blocked">Loading is disabled while a puzzle is active.</string>
     <string name="saved_game_row_fmt">%1$s · %2$d moves</string>
+    <string name="nav_board">Board</string>
+    <string name="nav_games">Games</string>
+    <string name="nav_training">Training</string>
+    <string name="nav_stats">Stats</string>
+    <string name="history_empty">No games yet. Import a PGN or analyze a game and it will appear here.</string>
+    <string name="training_puzzles_desc">Solve tactics at your level.</string>
+    <string name="training_theory_desc">Explore openings and the ideas behind them.</string>
+    <string name="training_start">Start training</string>
+    <string name="training_choose">Choose opening</string>
+    <string name="cd_prev">Previous move</string>
+    <string name="cd_next">Next move</string>
+    <string name="cd_reset">Jump to current position</string>
+    <string name="cd_flip">Flip board</string>
+    <string name="cd_undo">Undo last move</string>
+    <string name="moves_fmt">%1$d moves</string>
+    <string name="hint">Hint</string>
+    <string name="puzzle_skip">Skip</string>
 </resources>

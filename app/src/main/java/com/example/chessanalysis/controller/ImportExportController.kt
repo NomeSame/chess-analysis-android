@@ -9,7 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.lifecycle.lifecycleScope
 import com.example.chessanalysis.MainActivity
 import com.example.chessanalysis.R
@@ -47,7 +47,7 @@ class ImportExportController(
 
     fun showImportChooser() {
         val items = arrayOf(activity.getString(R.string.import_pgn_manual), activity.getString(R.string.import_upload_data))
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.import_how_title)
             .setItems(items) { _, which -> if (which == 0) showPgnPasteDialog() else launchImportFilePicker() }
             .show()
@@ -61,7 +61,7 @@ class ImportExportController(
         }
         val pad = (16 * activity.resources.displayMetrics.density).toInt()
         val container = FrameLayout(activity).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.import_pgn_manual)
             .setView(container)
             .setPositiveButton(R.string.import_load) { _, _ -> importPgnText(input.text.toString()) }
@@ -123,6 +123,7 @@ class ImportExportController(
     }
 
     fun importFenText(fenRaw: String) {
+        activity.navigation.showBoard()
         val fen = fenRaw.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return
         chessBoard.setupMode = false
         activity.btnSetup.text = activity.getString(R.string.setup_board)
@@ -177,6 +178,7 @@ class ImportExportController(
     } catch (e: Exception) { null }
 
     fun enterSetupWithFen(fen: String) {
+        activity.navigation.showBoard()
         activity.gameModel.vsEngine = false
         activity.analysisController.exitAnalysisView()
         chessBoard.setFen(fen)

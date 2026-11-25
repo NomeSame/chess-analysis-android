@@ -4,7 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.example.chessanalysis.MainActivity
 import com.example.chessanalysis.R
 import com.example.chessanalysis.audio.SoundManager
@@ -208,8 +208,8 @@ class GamePlayController(
         val tvB = activity.findViewById<TextView>(R.id.tvClockBlack)
         if (tvW != null) tvW.text = formatTime(whiteTimeMs)
         if (tvB != null) tvB.text = formatTime(blackTimeMs)
-        if (tvW != null) tvW.setTextColor(if (clockRunning && chessBoard.sideToMove == 'w') 0xFFFFFFFF.toInt() else 0xFF888888.toInt())
-        if (tvB != null) tvB.setTextColor(if (clockRunning && chessBoard.sideToMove == 'b') 0xFFFFFFFF.toInt() else 0xFF888888.toInt())
+        if (tvW != null) tvW.setTextColor(if (clockRunning && chessBoard.sideToMove == 'w') activity.getColor(R.color.accent) else activity.getColor(R.color.text_secondary))
+        if (tvB != null) tvB.setTextColor(if (clockRunning && chessBoard.sideToMove == 'b') activity.getColor(R.color.accent) else activity.getColor(R.color.text_secondary))
     }
 
     private fun formatTime(ms: Long): String {
@@ -300,7 +300,7 @@ class GamePlayController(
 
     private fun showDrawDialog() {
         clockRunning = false
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.stalemate)
             .setMessage(R.string.stalemate)
             .setCancelable(true)
@@ -312,7 +312,7 @@ class GamePlayController(
     fun showGameOverDialog(winnerWhite: Boolean, reason: GameEndReason) {
         val color = activity.getString(if (winnerWhite) R.string.color_white else R.string.color_black)
         val message = activity.getString(R.string.won_by_fmt, color, activity.getString(reason.nameRes))
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(message)
             .setMessage(message)
             .setCancelable(true)

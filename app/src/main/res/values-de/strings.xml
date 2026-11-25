@@ -312,4 +312,21 @@
     <string name="analysis_updated">Analyse aktualisiert</string>
     <string name="flip_board">&#x21BB; Brett drehen</string>
     <string name="clock_enabled">Uhr</string>
+    <string name="nav_board">Brett</string>
+    <string name="nav_games">Partien</string>
+    <string name="nav_training">Training</string>
+    <string name="nav_stats">Statistik</string>
+    <string name="history_empty">Noch keine Partien. Importiere ein PGN oder analysiere eine Partie, dann erscheint sie hier.</string>
+    <string name="training_puzzles_desc">Löse Taktikaufgaben auf deinem Niveau.</string>
+    <string name="training_theory_desc">Entdecke Eröffnungen und die Ideen dahinter.</string>
+    <string name="training_start">Training starten</string>
+    <string name="training_choose">Eröffnung wählen</string>
+    <string name="cd_prev">Vorheriger Zug</string>
+    <string name="cd_next">Nächster Zug</string>
+    <string name="cd_reset">Zur aktuellen Stellung</string>
+    <string name="cd_flip">Brett drehen</string>
+    <string name="cd_undo">Letzten Zug zurücknehmen</string>
+    <string name="moves_fmt">%1$d Züge</string>
+    <string name="hint">Tipp</string>
+    <string name="puzzle_skip">Überspringen</string>
 </resources>

@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import com.example.chessanalysis.R
 import com.example.chessanalysis.model.MoveClass
 import kotlin.math.abs
 
@@ -36,17 +37,19 @@ class EvalChartView @JvmOverloads constructor(
         style = Paint.Style.STROKE; color = Color.RED; strokeWidth = 3f * resources.displayMetrics.density
     }
 
-    private val whiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.rgb(0xEE, 0xEE, 0xEE) }
-    private val darkFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.rgb(0x40, 0x40, 0x40) }
+    private val whiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = context.getColor(R.color.on_accent_container) }
+    private val darkFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = context.getColor(R.color.surface_high) }
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.rgb(0x90, 0x90, 0x90); strokeWidth = 2f
+        style = Paint.Style.STROKE; color = context.getColor(R.color.outline); strokeWidth = 2f
     }
     private val midPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.rgb(0x88, 0x88, 0x88); strokeWidth = 1f
+        style = Paint.Style.STROKE; color = context.getColor(R.color.outline); strokeWidth = 1f
     }
     private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.rgb(0x21, 0x96, 0xF3); strokeWidth = 3f
+        style = Paint.Style.STROKE; color = context.getColor(R.color.danger); strokeWidth = 2f * resources.displayMetrics.density
     }
+
+    init { roundCorners(12f) }
 
     fun setData(evalWhitePov: List<Int>) {
         data = evalWhitePov

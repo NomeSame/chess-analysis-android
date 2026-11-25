@@ -1,10 +1,9 @@
 package com.example.chessanalysis.controller
 
-import android.graphics.Color
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.example.chessanalysis.MainActivity
 import com.example.chessanalysis.R
 import com.example.chessanalysis.data.GameHistoryManager
@@ -25,6 +24,8 @@ class GameHistoryController(
 ) {
     fun refreshGameHistoryList() {
         val records = GameHistoryManager.loadAll(activity)
+        activity.findViewById<View>(R.id.tvHistoryEmpty).visibility =
+            if (records.isEmpty()) View.VISIBLE else View.GONE
         if (records.isEmpty()) {
             activity.tvGameHistoryHeader.visibility = View.GONE
             activity.lvGameHistory.visibility = View.GONE
@@ -39,14 +40,34 @@ class GameHistoryController(
             val result = rec.result ?: "\u2014"
             val names = if (rec.blackName != null && rec.whiteName != null)
                 "| ${rec.blackName} vs ${rec.whiteName} |" else "|-|"
-            val tv = TextView(activity).apply {
-                text = "${date}  ${names}  ${result}  ${rec.fens.size - 1} Moves"
-                setTextColor(Color.WHITE)
-                textSize = 14f
-                setPadding(16, 12, 16, 12)
+            val d = activity.resources.displayMetrics.density
+            val pad = (16 * d).toInt()
+            val card = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.bg_card_tap)
+                setPadding(pad, pad, pad, pad)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (8 * d).toInt() }
+                addView(TextView(activity).apply {
+                    text = if (rec.whiteName != null && rec.blackName != null)
+                        "${rec.whiteName} – ${rec.blackName}" else date
+                    setTextColor(activity.getColor(R.color.text_primary))
+                    textSize = 16f
+                })
+                addView(TextView(activity).apply {
+                    val acc = rec.accuracy?.let {
+                        "%.0f%% / %.0f%%".format(it["white"] ?: 0.0, it["black"] ?: 0.0)
+                    }
+                    text = listOfNotNull(
+                        date, rec.result, activity.getString(R.string.moves_fmt, rec.fens.size - 1), acc
+                    ).joinToString("  ·  ")
+                    setTextColor(activity.getColor(R.color.text_secondary))
+                    textSize = 14f
+                })
                 setOnClickListener { loadGame(records[pos]) }
                 setOnLongClickListener {
-                    AlertDialog.Builder(activity)
+                    MaterialAlertDialogBuilder(activity)
                         .setTitle("Delete game?")
                         .setMessage("${date}  ${names}  ${result}  ${rec.fens.size - 1} Moves")
                         .setPositiveButton("Delete") { _, _ -> GameHistoryManager.deleteGame(activity, rec.id); refreshGameHistoryList() }
@@ -55,18 +76,12 @@ class GameHistoryController(
                     true
                 }
             }
-            activity.lvGameHistory.addView(tv)
-            if (pos < records.lastIndex) {
-                val divider = View(activity).apply {
-                    setBackgroundColor(Color.parseColor("#FF555555"))
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
-                }
-                activity.lvGameHistory.addView(divider)
-            }
+            activity.lvGameHistory.addView(card)
         }
     }
 
     fun loadGame(rec: GameRecord) {
+        activity.navigation.showBoard()
         chessBoard.setupMode = false
         activity.btnSetup.text = activity.getString(R.string.setup_board)
         gameModel.vsEngine = false

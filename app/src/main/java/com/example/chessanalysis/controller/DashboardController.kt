@@ -9,7 +9,6 @@ import com.example.chessanalysis.data.GameHistoryManager
 import com.example.chessanalysis.data.PuzzleManager
 import com.example.chessanalysis.ui.AccuracyTrendView
 import com.example.chessanalysis.ui.MoveClassBarChart
-import com.example.chessanalysis.ui.ViewFactory
 
 class DashboardController(private val ctx: Context) {
 
@@ -26,12 +25,18 @@ class DashboardController(private val ctx: Context) {
         val density = ctx.resources.displayMetrics.density
         root.removeAllViews()
 
-        root.addView(ViewFactory.sectionLabel(ctx.getString(R.string.dashboard_title), 0, ctx))
+        root.addView(TextView(ctx).apply {
+            text = ctx.getString(R.string.dashboard_title)
+            textSize = 22f
+            setTextColor(ctx.getColor(R.color.text_primary))
+        })
+        val statsGrid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(statsGrid)
 
         accuracyChart = AccuracyTrendView(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, (180 * density).toInt()
-            ).apply { setMargins(0, (4 * density).toInt(), 0, (8 * density).toInt()) }
+            ).apply { setMargins(0, (16 * density).toInt(), 0, (16 * density).toInt()) }
             root.addView(this)
         }
 
@@ -42,13 +47,9 @@ class DashboardController(private val ctx: Context) {
             root.addView(this)
         }
 
-        val statsRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            root.addView(this)
-        }
+        val gap = (4 * density).toInt()
+        val pad = (16 * density).toInt()
+        lateinit var statsRow: LinearLayout
 
         val metricKeys = listOf(
             R.string.dashboard_games to R.string.dashboard_games,
@@ -58,23 +59,24 @@ class DashboardController(private val ctx: Context) {
             R.string.dashboard_solve_rate to R.string.dashboard_solve_rate
         )
 
-        for ((labelRes, _) in metricKeys) {
+        metricKeys.forEachIndexed { i, (labelRes, _) ->
+            if (i % 2 == 0) statsRow = LinearLayout(ctx).also { statsGrid.addView(it) }
             val card = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                ).apply { setMargins(2, 2, 2, 2) }
-                setPadding(4, 4, 4, 4)
-                setBackgroundColor(0xFF333333.toInt())
+                ).apply { setMargins(gap, gap, gap, gap) }
+                setPadding(pad, pad, pad, pad)
+                setBackgroundResource(R.drawable.bg_card)
             }
             val label = TextView(ctx).apply {
-                textSize = 9f
-                setTextColor(0xFF999999.toInt())
+                textSize = 14f
+                setTextColor(ctx.getColor(R.color.text_secondary))
                 text = ctx.getString(labelRes)
             }
             val value = TextView(ctx).apply {
-                textSize = 14f
-                setTextColor(0xFFFFFFFF.toInt())
+                textSize = 24f
+                setTextColor(ctx.getColor(R.color.accent))
             }
             card.addView(label)
             card.addView(value)

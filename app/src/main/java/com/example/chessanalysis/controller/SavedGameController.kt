@@ -13,6 +13,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.example.chessanalysis.MainActivity
 import com.example.chessanalysis.R
 import com.example.chessanalysis.data.PgnImporter
@@ -178,7 +179,7 @@ class SavedGameController(
 
         val nameError = TextView(activity).apply {
             textSize = 13f
-            setTextColor(0xFFB71C1C.toInt())
+            setTextColor(activity.getColor(R.color.danger))
             visibility = View.GONE
         }
 
@@ -197,7 +198,7 @@ class SavedGameController(
         container.addView(nameError)
         syncOverwriteUi()
 
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.saved_game_save)
             .setView(container)
             .setPositiveButton(R.string.saved_game_save_ok, null)
@@ -208,7 +209,7 @@ class SavedGameController(
             if (overwriteRadio.isChecked) {
                 if (slots.isEmpty()) return@setOnClickListener
                 val slot = slots[slotSpinner.selectedItemPosition]
-                AlertDialog.Builder(activity)
+                MaterialAlertDialogBuilder(activity)
                     .setTitle(R.string.saved_game_confirm_overwrite_title)
                     .setMessage(activity.getString(R.string.saved_game_confirm_overwrite_message, slot.name, slot.id.take(8)))
                     .setNegativeButton(R.string.saved_game_cancel, null)
@@ -241,7 +242,7 @@ class SavedGameController(
         }
         val slots = SavedGameRepository.loadAll(activity).sortedByDescending { it.updatedAt }
         if (slots.isEmpty()) {
-            AlertDialog.Builder(activity)
+            MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.saved_game_load)
                 .setMessage(R.string.saved_game_none)
                 .setPositiveButton(R.string.saved_game_ok, null)
@@ -271,7 +272,7 @@ class SavedGameController(
                     (slot.snapshot.fens.size - 1).coerceAtLeast(0)
                 )
                 textSize = 13f
-                setTextColor(0xFF757575.toInt())
+                setTextColor(activity.getColor(R.color.text_secondary))
             })
             row.setOnClickListener {
                 if (load(slot.id)) dialog?.dismiss()
@@ -283,7 +284,7 @@ class SavedGameController(
             list.addView(row)
         }
         val scroll = ScrollView(activity).apply { addView(list) }
-        dialog = AlertDialog.Builder(activity)
+        dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.saved_game_load)
             .setView(scroll)
             .setNegativeButton(R.string.saved_game_cancel, null)
@@ -292,7 +293,7 @@ class SavedGameController(
     }
 
     private fun confirmDelete(slot: SavedGameTemplate) {
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.saved_game_confirm_delete_title)
             .setMessage(activity.getString(R.string.saved_game_confirm_delete_message, slot.name))
             .setNegativeButton(R.string.saved_game_cancel, null)

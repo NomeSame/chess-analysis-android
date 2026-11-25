@@ -8,7 +8,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.example.chessanalysis.MainActivity
 import com.example.chessanalysis.R
 import com.example.chessanalysis.state.GameViewModel
@@ -17,6 +17,8 @@ import com.example.chessanalysis.engine.LiveAnalyzer
 import com.example.chessanalysis.engine.StockfishEngine
 import com.example.chessanalysis.ui.ChessBoardView
 import com.example.chessanalysis.ui.ViewFactory
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.example.chessanalysis.ml.PieceTemplateMatcher
 import com.example.chessanalysis.ml.ScreenshotImporter
 
@@ -39,7 +41,7 @@ class SetupModeController(
         }
         val label = TextView(activity).apply {
             textSize = 15f
-            setTextColor(0xFF212121.toInt())
+            setTextColor(activity.getColor(R.color.text_primary))
         }
         val seek = SeekBar(activity).apply {
             max = (StockfishEngine.MAX_ELO - StockfishEngine.MIN_ELO) / 50
@@ -55,14 +57,14 @@ class SetupModeController(
         container.addView(label)
         container.addView(seek)
 
-        val clockSwitch = android.widget.Switch(activity).apply {
+        val clockSwitch = MaterialSwitch(activity).apply {
             text = activity.getString(R.string.clock_title)
             isChecked = settingsRepo.clockEnabled
-            setTextColor(0xFF212121.toInt())
+            setTextColor(activity.getColor(R.color.text_primary))
             textSize = 15f
         }
         container.addView(clockSwitch)
-        val minLabel = TextView(activity).apply { textSize = 14f; setTextColor(0xFF212121.toInt()) }
+        val minLabel = TextView(activity).apply { textSize = 14f; setTextColor(activity.getColor(R.color.text_primary)) }
         val minSeek = SeekBar(activity).apply {
             max = 59; progress = settingsRepo.clockMinutes - 1
         }
@@ -76,7 +78,7 @@ class SetupModeController(
         container.addView(minLabel)
         container.addView(minSeek)
 
-        val incLabel = TextView(activity).apply { textSize = 14f; setTextColor(0xFF212121.toInt()) }
+        val incLabel = TextView(activity).apply { textSize = 14f; setTextColor(activity.getColor(R.color.text_primary)) }
         val incSeek = SeekBar(activity).apply {
             max = 30; progress = settingsRepo.clockIncrement
         }
@@ -103,9 +105,9 @@ class SetupModeController(
         container.addView(ViewFactory.sectionLabel(activity.getString(R.string.next_to_move), pad, activity))
         container.addView(makeKingPicker(moverWhite))
 
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.play_from_here)
-            .setView(container)
+            .setView(android.widget.ScrollView(activity).apply { addView(container) })
             .create()
 
         val btnVs = ViewFactory.makeActionButton(activity.getString(R.string.vs_engine), filled = true, activity)
@@ -188,6 +190,7 @@ class SetupModeController(
     }
 
     fun enterSetupMode() {
+        activity.navigation.showBoard()
         hideFlipButton()
         gameModel.vsEngine = false
         chessBoard.setupMode = true
@@ -236,7 +239,7 @@ class SetupModeController(
 
     fun showFlipButton() {
         if (btnFlipBoard == null) {
-            btnFlipBoard = Button(activity).apply {
+            btnFlipBoard = MaterialButton(activity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 text = activity.getString(R.string.flip_board)
                 setOnClickListener { toggleBoardFlip() }
                 layoutParams = LinearLayout.LayoutParams(

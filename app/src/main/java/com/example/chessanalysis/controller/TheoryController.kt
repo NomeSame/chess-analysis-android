@@ -4,7 +4,7 @@ import android.util.Log
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.example.chessanalysis.MainActivity
 import com.example.chessanalysis.R
 import com.example.chessanalysis.data.LichessExplorer
@@ -58,7 +58,7 @@ class TheoryController(
         }
         activity.findViewById<Button>(R.id.btnLearnTheory).visibility = View.VISIBLE
         val labels = entries.map { if (it.eco.isNotEmpty()) "${it.name}  (${it.eco})" else it.name }.toTypedArray()
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.theory_pick_title)
             .setItems(labels) { _, which -> enterTheory(entries[which]) }
             .setNegativeButton(android.R.string.cancel, null)

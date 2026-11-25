@@ -22,6 +22,7 @@ import com.example.chessanalysis.state.GameViewModel
 import com.example.chessanalysis.ui.EvalChartView
 import com.example.chessanalysis.ui.MoveEvalBar
 import com.example.chessanalysis.ui.MoveListAdapter
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.snackbar.Snackbar
 import kotlin.math.abs
 
@@ -119,7 +120,7 @@ class AnalysisReviewController(
             fens, depth = settingsRepo.analysisDepth, multiPv = 2,
             onProgress = { done, total -> activity.runOnUiThread {
                 val pct = done * 100 / total.coerceAtLeast(1)
-                activity.findViewById<android.widget.ProgressBar>(R.id.pbAnalysis).progress = pct
+                activity.findViewById<android.widget.ProgressBar>(R.id.pbAnalysis).setProgress(pct, true)
                 activity.findViewById<TextView>(R.id.tvAnalysisProgress).text = activity.getString(R.string.analyzing_fmt, done, total)
             } },
             onDone = { lines, timings ->
@@ -211,6 +212,7 @@ class AnalysisReviewController(
 
     fun enterAnalysisView() {
         val review = lastReview ?: return
+        activity.navigation.showBoard()
         gameModel.analysisMode = true
         gameModel.reviewMode = true
         gameModel.exploring = false
@@ -257,6 +259,7 @@ class AnalysisReviewController(
     }
 
     fun enterReviewMode() {
+        activity.navigation.showBoard()
         gameModel.reviewMode = true
         gameModel.exploring = false
         gameModel.explorationLine.clear(); gameModel.explorationFrom.clear()
@@ -266,12 +269,10 @@ class AnalysisReviewController(
     }
 
     private fun configureAnalysisAction(reanalyze: Boolean) {
-        activity.findViewById<TextView>(R.id.btnReviewAnalyze).apply {
+        activity.findViewById<MaterialButton>(R.id.btnReviewAnalyze).apply {
             visibility = View.VISIBLE
-            text = if (reanalyze) "↻" else "▶"
-            contentDescription = activity.getString(
-                if (reanalyze) R.string.reanalyze_game else R.string.analyze_game
-            )
+            setText(if (reanalyze) R.string.reanalyze_game else R.string.analyze_game)
+            setIconResource(if (reanalyze) R.drawable.ic_refresh else R.drawable.ic_play)
             isEnabled = !gameReviewRunning
             alpha = if (gameReviewRunning) 0.5f else 1f
         }
@@ -304,13 +305,13 @@ class AnalysisReviewController(
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, (3 * d).toInt(), 0, (3 * d).toInt())
+                setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
             }
             fun countCell(n: Int): TextView = TextView(activity).apply {
                 text = n.toString()
                 gravity = Gravity.CENTER
                 textSize = 14f
-                setTextColor(Color.WHITE)
+                setTextColor(activity.getColor(R.color.text_primary))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val dot = TextView(activity).apply {
@@ -325,7 +326,7 @@ class AnalysisReviewController(
             val label = TextView(activity).apply {
                 text = cls.label
                 textSize = 14f
-                setTextColor(Color.WHITE)
+                setTextColor(activity.getColor(R.color.text_primary))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f)
             }
             row.addView(countCell(w))

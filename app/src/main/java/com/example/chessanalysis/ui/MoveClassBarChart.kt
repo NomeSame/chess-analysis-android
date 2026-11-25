@@ -2,11 +2,10 @@ package com.example.chessanalysis.ui
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
+import com.example.chessanalysis.R
 import com.example.chessanalysis.model.MoveClass
 
 class MoveClassBarChart @JvmOverloads constructor(
@@ -16,59 +15,49 @@ class MoveClassBarChart @JvmOverloads constructor(
     private data class Bar(val cls: MoveClass, val count: Int)
 
     private var bars: List<Bar> = emptyList()
+    private val d = resources.displayMetrics.density
+    private val rowH = 32 * d
+    private val barH = 10 * d
+    private val labelW = 96 * d
+    private val countW = 44 * d
 
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL; color = Color.rgb(0x2A, 0x2A, 0x2A)
-    }
-    private val barBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL; color = Color.rgb(0x44, 0x44, 0x44)
-    }
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.surface_high) }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(0xCC, 0xCC, 0xCC); textSize = 26f
+        color = context.getColor(R.color.text_secondary)
+        textSize = 14 * resources.displayMetrics.scaledDensity
     }
-    private val countPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE; textSize = 26f
+    private val countPaint = Paint(labelPaint).apply {
+        color = context.getColor(R.color.text_primary)
+        textAlign = Paint.Align.RIGHT
     }
-    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-
-    private val barRect = RectF()
 
     fun setData(counts: Map<String, Int>) {
         bars = MoveClass.entries
-            .filter { counts.containsKey(it.name) && (counts[it.name] ?: 0) > 0 }
-            .map { Bar(it, counts[it.name] ?: 0) }
+            .filter { (counts[it.name] ?: 0) > 0 }
+            .map { Bar(it, counts.getValue(it.name)) }
+        contentDescription = bars.joinToString { "${it.cls.label} ${it.count}" }
+        requestLayout()
         invalidate()
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (bars.size * rowH).toInt())
+    }
+
     override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val padL = 100f; val padR = 40f; val padT = 8f; val padB = 8f
-        val barH = 28f; val gap = 6f
-        val totalH = bars.size * (barH + gap)
-
-        canvas.drawRect(0f, 0f, w, h, bgPaint)
-
         val maxCount = bars.maxOfOrNull { it.count } ?: return
-        val plotW = w - padL - padR
-
-        var y = padT + (h - padT - padB - totalH) / 2f
-        for (bar in bars) {
-            val bx = padL
-            val by = y
-            val bw = if (maxCount > 0) plotW * bar.count / maxCount else 0f
-
-            canvas.drawText(bar.cls.symbol, 4f, by + barH - 6f, labelPaint)
-            canvas.drawRect(bx, by, bx + plotW, by + barH, barBgPaint)
-            if (bw > 0f) {
-                barPaint.color = bar.cls.color
-                canvas.drawRect(bx, by, bx + bw, by + barH, barPaint)
-            }
-            canvas.drawText(bar.count.toString(), bx + plotW + 6f, by + barH - 6f, countPaint)
-
-            y += barH + gap
+        val plotW = width - labelW - countW
+        bars.forEachIndexed { i, bar ->
+            val cy = i * rowH + rowH / 2f
+            val baseline = cy - (labelPaint.ascent() + labelPaint.descent()) / 2f
+            canvas.drawText(bar.cls.label, 0f, baseline, labelPaint)
+            val top = cy - barH / 2f
+            val r = barH / 2f
+            canvas.drawRoundRect(labelW, top, labelW + plotW, top + barH, r, r, trackPaint)
+            barPaint.color = bar.cls.color
+            canvas.drawRoundRect(labelW, top, labelW + maxOf(plotW * bar.count / maxCount, barH), top + barH, r, r, barPaint)
+            canvas.drawText(bar.count.toString(), width.toFloat(), baseline, countPaint)
         }
     }
 }
