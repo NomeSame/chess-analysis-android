@@ -511,6 +511,8 @@ class AnalysisReviewController(
     fun navNext() { stopAutoPlay(); if (gameModel.viewIndex < gameModel.lastViewIndex()) showPosition(gameModel.viewIndex + 1) }
 
     fun updateResetButton() {
+        activity.findViewById<View>(R.id.btnExitReview).visibility =
+            if (gameModel.reviewMode || gameModel.analysisMode) View.VISIBLE else View.GONE
         activity.findViewById<View>(R.id.btnResetView).apply {
             isActivated = gameModel.exploring
             contentDescription = activity.getString(
@@ -529,15 +531,18 @@ class AnalysisReviewController(
                 gameModel.currentFen = gameModel.positionHistory.last()
                 showPosition(gameModel.branchIndex)
             }
-            gameModel.analysisMode -> {
-                analyzer.idle()
-                activity.findViewById<View>(R.id.llAnalysisProgress).visibility = View.GONE
-                exitAnalysisView()
-                exitReviewMode()
-            }
-            gameModel.reviewMode -> exitReviewMode()
+            gameModel.analysisMode || gameModel.reviewMode -> Unit
             else -> showPosition(gameModel.positionHistory.lastIndex)
         }
+    }
+
+    fun closeReview() {
+        chessBoard.openingText = null
+        if (gameModel.analysisMode) {
+            analyzer.idle()
+            activity.findViewById<View>(R.id.llAnalysisProgress).visibility = View.GONE
+        }
+        exitReviewMode()
     }
 
     fun showPosition(index: Int) {

@@ -336,6 +336,7 @@ class GamePlayController(
 
     fun renderRestoredLiveSession() {
         chessBoard.interactionEnabled = true
+        activity.analysisController.updateResetButton()
         activity.findViewById<View>(R.id.clockRow)?.visibility = View.GONE
         activity.findViewById<TextView>(R.id.tvEloLevel)?.apply {
             if (gameModel.vsEngine) {
@@ -371,19 +372,16 @@ class GamePlayController(
     fun undoMove() {
         if (chessBoard.setupMode || gameModel.positionHistory.size <= 1) return
         if (gameModel.exploring && gameModel.viewIndex > gameModel.branchIndex) {
+            if (gameModel.explorationLine.size == 1) {
+                activity.analysisController.onResetView()
+                return
+            }
             gameModel.explorationLine.removeAt(gameModel.explorationLine.lastIndex)
             gameModel.explorationFrom.removeAt(gameModel.explorationFrom.lastIndex)
             gameModel.explorationClass.removeAt(gameModel.explorationClass.lastIndex)
             gameModel.explorationBest.removeAt(gameModel.explorationBest.lastIndex)
             gameModel.viewIndex--
-            if (gameModel.explorationLine.isEmpty()) {
-                gameModel.exploring = false
-                gameModel.branchIndex = 0
-                gameModel.currentFen = gameModel.positionHistory.last()
-                gameModel.viewIndex = gameModel.positionHistory.lastIndex
-            } else {
-                gameModel.currentFen = gameModel.explorationLine.last()
-            }
+            gameModel.currentFen = gameModel.explorationLine.last()
             activity.analysisController.updateResetButton()
             chessBoard.setFen(gameModel.currentFen)
             chessBoard.hintSquare = null

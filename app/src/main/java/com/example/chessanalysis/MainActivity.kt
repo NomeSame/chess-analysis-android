@@ -159,6 +159,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnPrev).setOnClickListener { analysisController.navPrev() }
         findViewById<View>(R.id.btnNext).setOnClickListener { analysisController.navNext() }
         findViewById<View>(R.id.btnResetView).setOnClickListener { analysisController.onResetView() }
+        findViewById<View>(R.id.btnExitReview).setOnClickListener { analysisController.closeReview() }
         findViewById<View>(R.id.btnUndo).setOnClickListener { gamePlayController.undoMove() }
         findViewById<View>(R.id.btnHint).setOnClickListener { gamePlayController.toggleHint() }
         findViewById<Button>(R.id.btnSaveGame).setOnClickListener { savedGameController.showSaveDialog() }

@@ -42,6 +42,22 @@ class VariationResetDeviceTest {
                 assertTrue(activity.gameModel.reviewMode)
                 assertEquals(2, activity.gameModel.viewIndex)
                 assertEquals(chosen, board.getFen())
+
+                reset.performClick()
+                assertTrue(activity.gameModel.reviewMode)
+                assertEquals(chosen, board.getFen())
+
+                move(6, 2, 4, 2)
+                play.undoMove()
+                assertFalse(activity.gameModel.exploring)
+                assertEquals(2, activity.gameModel.viewIndex)
+                assertEquals(chosen, board.getFen())
+
+                val exit = activity.findViewById<View>(R.id.btnExitReview)
+                assertTrue(exit.isShown)
+                exit.performClick()
+                assertFalse(activity.gameModel.reviewMode)
+                assertFalse(exit.isShown)
             }
         }
     }

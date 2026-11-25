@@ -26,6 +26,17 @@
             android:textAppearance="?attr/textAppearanceTitleMedium" />
 
         <ImageButton
+            android:id="@+id/btnExitReview"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_exit_review"
+            android:scaleType="center"
+            android:src="@drawable/ic_close"
+            android:tint="@color/text_secondary"
+            android:visibility="gone" />
+
+        <ImageButton
             android:id="@+id/btnSettings"
             android:layout_width="48dp"
             android:layout_height="48dp"
