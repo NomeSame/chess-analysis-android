@@ -1,11 +1,14 @@
 package com.example.chessanalysis.ui
 
 import android.content.Context
+import android.animation.ValueAnimator
 import android.graphics.*
+import android.os.Build
 import android.util.AttributeSet
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import com.example.chessanalysis.R
 import com.example.chessanalysis.model.BoardTheme
 import com.example.chessanalysis.model.BoardThemes
@@ -34,11 +37,17 @@ class ChessBoardView @JvmOverloads constructor(
     val whiteOnTop get() = flipBoard
     var showLegalMoves = true
     var setupMode = false
+        set(value) { field = value; invalidateOutline() }
     var onBoardChanged: ((Array<Array<Piece?>>) -> Unit)? = null
     var evalScore = 0f // centipawns, positive = white better
-        set(value) { field = value; invalidate() }
+        set(value) {
+            field = value
+            if (!isLaidOut) shownEval = value
+            invalidate()
+        }
+    private var shownEval = 0f
     var showEvalBar = true // left evaluation bar visibility
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; invalidateOutline(); invalidate() }
     var interactionEnabled = true // when false, board taps are ignored (history-review mode)
     var hintSquare: Pair<Int, Int>? = null // glow the source square of the engine's best move
         set(value) { field = value; invalidate() }
@@ -70,7 +79,7 @@ class ChessBoardView @JvmOverloads constructor(
     var boardTheme: BoardTheme = BoardThemes.DEFAULT
         set(value) { field = value; invalidate() }
     var pieceStyle: PieceStyle = PieceStyle.DEFAULT
-        set(value) { field = value; loadSvgPieces(); invalidate() }
+        set(value) { field = value; loadSvgPieces(); pieceCache.clear(); invalidate() }
 
     // SVG piece rendering (for the currently selected SVG style)
     private val svgPaths = mutableMapOf<Char, List<PathData>>()
@@ -324,6 +333,63 @@ class ChessBoardView @JvmOverloads constructor(
     var onPromotionSelected: ((Int, Int, Int, Int, Char) -> Unit)? = null
     var pendingProm: PendingPromotion? = null
 
+    private var slides: List<MoveSlidePlanner.Slide> = emptyList()
+    private var slideProgress = 1f
+    private val slideAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = SLIDE_MS
+        interpolator = DecelerateInterpolator()
+        addUpdateListener { slideProgress = it.animatedValue as Float; invalidate() }
+    }
+    private val pieceCache = HashMap<Piece, Bitmap>()
+    private var pieceCacheSize = 0f
+    private val barTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
+
+    init { roundCorners(10f) { drawnHeight() } }
+
+    /** The play-mode board is narrower than the view by the eval bar, so it ends above the view bottom. */
+    private fun drawnHeight(): Int {
+        if (setupMode) return height
+        val size = minOf(width, height)
+        return if (showEvalBar) (size - maxOf(size / 24f, 20f) - 4f).toInt() else size
+    }
+
+    // Animator calls need a Looper; boards drawn off-screen on other threads never start one.
+    private fun stopSlide() {
+        if (slideAnimator.isRunning) slideAnimator.cancel()
+    }
+
+    private fun animateChange(before: Array<Array<Piece?>>) {
+        val planned = MoveSlidePlanner.plan(before, board)
+        if (planned.isEmpty()) {
+            val changed = (0..7).any { r -> (0..7).any { c -> before[r][c] != board[r][c] } }
+            if (changed) { stopSlide(); slides = emptyList(); slideProgress = 1f }
+            return
+        }
+        if (setupMode || !isLaidOut || !isShown) return
+        slides = planned
+        stopSlide()
+        slideProgress = 0f
+        slideAnimator.start()
+    }
+
+    /** Eases the bar towards the newest engine value instead of jumping on every update. */
+    private fun advanceEval() {
+        val diff = evalScore.coerceIn(-500f, 500f) - shownEval.coerceIn(-500f, 500f)
+        val animate = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
+        if (!animate || Math.abs(diff) < 2f) { shownEval = evalScore; return }
+        shownEval = shownEval.coerceIn(-500f, 500f) + diff * 0.2f
+        postInvalidateOnAnimation()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopSlide()
+        slideProgress = 1f
+        super.onDetachedFromWindow()
+    }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -415,7 +481,9 @@ class ChessBoardView @JvmOverloads constructor(
                 }
             }
         }
+        val before = board
         board = newBoard
+        animateChange(before)
         selectedSq = null
         legalMoves = emptySet()
         sideToMove = parts.getOrElse(1) { "w" }.firstOrNull() ?: 'w'
@@ -461,6 +529,7 @@ class ChessBoardView @JvmOverloads constructor(
         val p = board[fromRow][fromCol] ?: return
         val isWhite = p.isWhite
         val type = p.type
+        val before = Array(8) { board[it].copyOf() }
 
         var capturedPiece = board[toRow][toCol]
         var enPassantCapture = false
@@ -537,6 +606,7 @@ class ChessBoardView @JvmOverloads constructor(
         selectedSq = null
         legalMoves = emptySet()
         sideToMove = if (sideToMove == 'w') 'b' else 'w'
+        animateChange(before)
         invalidate()
     }
 
@@ -547,7 +617,8 @@ class ChessBoardView @JvmOverloads constructor(
         // Setup mode: taller (board + piece trays + gaps = 13 rows), but never beyond available height.
         val desired = if (setupMode) (width * (12f + 2f * setupGap) / 8f).toInt() else width
         val height = if (maxH > 0) minOf(desired, maxH) else desired
-        setMeasuredDimension(width, height)
+        // Landscape: shrink to a centered square instead of leaving an empty area beside the board.
+        setMeasuredDimension(if (setupMode) width else minOf(width, height), height)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
@@ -574,9 +645,10 @@ class ChessBoardView @JvmOverloads constructor(
 
         // Evaluation bar (left side)
         if (showEvalBar) {
-            val whiteColor = Color.rgb(240, 240, 240)
-            val darkColor = Color.rgb(50, 50, 50)
-            val clamped = evalScore.coerceIn(-500f, 500f)
+            val whiteColor = Color.rgb(246, 227, 192)
+            val darkColor = Color.rgb(38, 45, 55)
+            advanceEval()
+            val clamped = shownEval.coerceIn(-500f, 500f)
             val ratio = (clamped + 500f) / 1000f
             val split = boardW * ratio
             paint.color = whiteColor
@@ -589,12 +661,8 @@ class ChessBoardView @JvmOverloads constructor(
 
             // Evaluation text on bar
             val isWhiteAdvantage = evalScore > 0f
-            val barTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textAlign = Paint.Align.CENTER
-                typeface = Typeface.DEFAULT_BOLD
-                textSize = barW * 0.55f
-                color = if (isWhiteAdvantage) Color.BLACK else Color.WHITE
-            }
+            barTextPaint.textSize = barW * 0.42f
+            barTextPaint.color = if (isWhiteAdvantage) Color.BLACK else Color.WHITE
             val textMargin = 4f
             val textY = if (isWhiteAdvantage)
                 barTextPaint.textSize + textMargin
@@ -938,11 +1006,37 @@ class ChessBoardView @JvmOverloads constructor(
         lastMoveTo?.let { (r, c) -> drawYellowSq(r, c) }
         // Pieces on top
         for (row in 0..7) for (col in 0..7) {
-            val displayRow = if (flipBoard) 7 - row else row
-            val displayCol = if (flipBoard) 7 - col else col
             val piece = board[row][col] ?: continue
-            drawPieceSymbol(canvas, piece, ox + displayCol * sqSize + sqSize / 2f, oy + displayRow * sqSize + sqSize / 2f, sqSize)
+            if (slideProgress < 1f && slides.any { it.toRow == row && it.toCol == col }) continue
+            drawPieceAt(canvas, piece, row.toFloat(), col.toFloat(), ox, oy, sqSize)
         }
+        // Sliding pieces last, so they pass over the others.
+        if (slideProgress < 1f) for (s in slides) {
+            val piece = board[s.toRow][s.toCol] ?: continue
+            val row = s.fromRow + (s.toRow - s.fromRow) * slideProgress
+            val col = s.fromCol + (s.toCol - s.fromCol) * slideProgress
+            drawPieceAt(canvas, piece, row, col, ox, oy, sqSize)
+        }
+    }
+
+    private fun drawPieceAt(canvas: Canvas, piece: Piece, row: Float, col: Float, ox: Float, oy: Float, sqSize: Float) {
+        val displayRow = if (flipBoard) 7 - row else row
+        val displayCol = if (flipBoard) 7 - col else col
+        if (pieceCacheSize != sqSize) { pieceCache.clear(); pieceCacheSize = sqSize }
+        // Slightly larger than the cell: glyph outlines may reach past it.
+        val side = Math.ceil(sqSize * 1.2).toInt().coerceAtLeast(1)
+        val bitmap = pieceCache.getOrPut(piece) {
+            Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also {
+                drawPieceSymbol(Canvas(it), piece, side / 2f, side / 2f, sqSize)
+            }
+        }
+        val cx = ox + displayCol * sqSize + sqSize / 2f
+        val cy = oy + displayRow * sqSize + sqSize / 2f
+        canvas.drawBitmap(bitmap, cx - side / 2f, cy - side / 2f, null)
+    }
+
+    private companion object {
+        const val SLIDE_MS = 160L
     }
 
     private fun drawPieceSymbol(canvas: Canvas, piece: Piece, cx: Float, cy: Float, sqSize: Float) {
