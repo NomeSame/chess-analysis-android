@@ -346,4 +346,6 @@
     <string name="puzzle_failed">✗ Puzzle failed</string>
     <string name="puzzle_failed_msg_fmt">%1$s is not the solution. You can keep practising, but this puzzle no longer counts as solved.</string>
     <string name="puzzle_solved_after_fail">Finished – not counted</string>
+    <string name="delete_game_title">Delete game?</string>
+    <string name="loaded_game_fmt">Loaded game from %1$s</string>
 </resources>

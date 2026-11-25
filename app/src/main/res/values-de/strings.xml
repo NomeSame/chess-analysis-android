@@ -193,16 +193,16 @@
     <string name="coach_better_was_fmt">Besser war %1$s (%2$s)</string>
     <string name="coach_gives_up_fmt"> — verschenkt %1$s Bauern</string>
     <string name="coach_missed_fmt">Verpasst: %1$s</string>
-    <string name="mc_brilliant">Brillant</string>
-    <string name="mc_great">Stark</string>
-    <string name="mc_best">Bester</string>
-    <string name="mc_excellent">Exzellent</string>
-    <string name="mc_good">Gut</string>
-    <string name="mc_book">Eröffnung</string>
-    <string name="mc_inaccuracy">Ungenau</string>
-    <string name="mc_mistake">Fehler</string>
-    <string name="mc_miss">Verpasst</string>
-    <string name="mc_blunder">Patzer</string>
+    <string name="mc_brilliant">Brilliant</string>
+    <string name="mc_great">Great</string>
+    <string name="mc_best">Best</string>
+    <string name="mc_excellent">Excellent</string>
+    <string name="mc_good">Good</string>
+    <string name="mc_book">Book</string>
+    <string name="mc_inaccuracy">Inaccuracy</string>
+    <string name="mc_mistake">Mistake</string>
+    <string name="mc_miss">Miss</string>
+    <string name="mc_blunder">Blunder</string>
     <!-- Tactic descriptions (localized) -->
     <string name="tactic_check_prefix">Schach: </string>
     <string name="tactic_mate_fmt">Matt in %1$d</string>
@@ -346,4 +346,6 @@
     <string name="puzzle_failed">✗ Rätsel nicht geschafft</string>
     <string name="puzzle_failed_msg_fmt">%1$s ist nicht die Lösung. Du kannst weiter üben, das Rätsel zählt aber nicht mehr als gelöst.</string>
     <string name="puzzle_solved_after_fail">Geschafft – ohne Wertung</string>
+    <string name="delete_game_title">Partie löschen?</string>
+    <string name="loaded_game_fmt">Partie vom %1$s geladen</string>
 </resources>

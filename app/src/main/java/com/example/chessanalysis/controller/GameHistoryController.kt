@@ -68,10 +68,13 @@ class GameHistoryController(
                 setOnClickListener { loadGame(records[pos]) }
                 setOnLongClickListener {
                     MaterialAlertDialogBuilder(activity)
-                        .setTitle("Delete game?")
-                        .setMessage("${date}  ${names}  ${result}  ${rec.fens.size - 1} Moves")
-                        .setPositiveButton("Delete") { _, _ -> GameHistoryManager.deleteGame(activity, rec.id); refreshGameHistoryList() }
-                        .setNegativeButton("Cancel", null)
+                        .setTitle(R.string.delete_game_title)
+                        .setMessage(
+                            (if (rec.whiteName != null && rec.blackName != null) "${rec.whiteName} – ${rec.blackName}\n" else "") +
+                                "$date  ·  ${activity.getString(R.string.moves_fmt, rec.fens.size - 1)}"
+                        )
+                        .setPositiveButton(R.string.saved_game_delete) { _, _ -> GameHistoryManager.deleteGame(activity, rec.id); refreshGameHistoryList() }
+                        .setNegativeButton(R.string.saved_game_cancel, null)
                         .show()
                     true
                 }
@@ -107,7 +110,7 @@ class GameHistoryController(
                 // upgrades the matching record so subsequent opens are immediate.
                 activity.analysisController.startAnalysis()
             } else {
-                activity.tvStatus.text = "Loaded game from ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(rec.timestamp))}"
+                activity.tvStatus.text = activity.getString(R.string.loaded_game_fmt, java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(rec.timestamp)))
             }
         }
     }
