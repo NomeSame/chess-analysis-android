@@ -329,4 +329,5 @@
     <string name="moves_fmt">%1$d moves</string>
     <string name="hint">Hint</string>
     <string name="puzzle_skip">Skip</string>
+    <string name="cd_reset_variation">Back to the position before the variation</string>
 </resources>

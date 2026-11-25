@@ -146,6 +146,7 @@ class GamePlayController(
         gameModel.explorationClass.add(null)
         gameModel.explorationBest.add(null)
         gameModel.viewIndex = gameModel.lastViewIndex()
+        activity.analysisController.updateResetButton()
         chessBoard.hintSquare = null
         chessBoard.lastMoveFrom = from
         chessBoard.lastMoveTo = gameModel.destSquare(fenBefore, gameModel.currentFen)
@@ -361,6 +362,7 @@ class GamePlayController(
         chessBoard.evalScore = 0f
         chessBoard.hintSquare = null
         gameModel.resetHistory(gameModel.currentFen)
+        activity.analysisController.updateResetButton()
         onLiveGameChanged()
         activity.analysisController.requestAnalysis()
         updateGameStatus()
@@ -382,6 +384,7 @@ class GamePlayController(
             } else {
                 gameModel.currentFen = gameModel.explorationLine.last()
             }
+            activity.analysisController.updateResetButton()
             chessBoard.setFen(gameModel.currentFen)
             chessBoard.hintSquare = null
             chessBoard.moveBadge = null

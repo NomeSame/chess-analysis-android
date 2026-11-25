@@ -329,4 +329,5 @@
     <string name="moves_fmt">%1$d Züge</string>
     <string name="hint">Tipp</string>
     <string name="puzzle_skip">Überspringen</string>
+    <string name="cd_reset_variation">Zurück zur Stellung vor der Variante</string>
 </resources>

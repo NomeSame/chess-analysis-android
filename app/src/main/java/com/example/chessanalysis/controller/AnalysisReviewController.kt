@@ -510,6 +510,15 @@ class AnalysisReviewController(
     fun navPrev() { stopAutoPlay(); if (gameModel.viewIndex > 0) showPosition(gameModel.viewIndex - 1) }
     fun navNext() { stopAutoPlay(); if (gameModel.viewIndex < gameModel.lastViewIndex()) showPosition(gameModel.viewIndex + 1) }
 
+    fun updateResetButton() {
+        activity.findViewById<View>(R.id.btnResetView).apply {
+            isActivated = gameModel.exploring
+            contentDescription = activity.getString(
+                if (gameModel.exploring) R.string.cd_reset_variation else R.string.cd_reset
+            )
+        }
+    }
+
     fun onResetView() {
         chessBoard.openingText = null
         when {
@@ -557,6 +566,7 @@ class AnalysisReviewController(
         }
         updateMoveBadge()
         updateBestMoveArrow()
+        updateResetButton()
         if (gameModel.theoryMode) theoryController?.renderTheoryComment() else activity.coachController.requestCoachComment()
         if (gameModel.analysisMode) activity.findViewById<EvalChartView>(R.id.evalChart).setMarker(if (gameModel.exploring) -1 else gameModel.viewIndex)
         if (gameModel.analysisMode && !gameModel.exploring) {
