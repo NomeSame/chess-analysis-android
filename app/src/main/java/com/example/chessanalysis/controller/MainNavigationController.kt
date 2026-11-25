@@ -28,6 +28,10 @@ class MainNavigationController(
         if (bottomNav.selectedItemId != R.id.nav_board) bottomNav.selectedItemId = R.id.nav_board
     }
 
+    fun showTraining() {
+        bottomNav.selectedItemId = R.id.nav_training
+    }
+
     /** @return true when a page other than the board was open and has been left. */
     fun backToBoard(): Boolean {
         if (bottomNav.selectedItemId == R.id.nav_board) return false

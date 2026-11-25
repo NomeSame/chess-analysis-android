@@ -511,8 +511,11 @@ class AnalysisReviewController(
     fun navNext() { stopAutoPlay(); if (gameModel.viewIndex < gameModel.lastViewIndex()) showPosition(gameModel.viewIndex + 1) }
 
     fun updateResetButton() {
-        activity.findViewById<View>(R.id.btnExitReview).visibility =
-            if (gameModel.reviewMode || gameModel.analysisMode) View.VISIBLE else View.GONE
+        val puzzle = activity.puzzleController.isActive
+        activity.findViewById<View>(R.id.btnExitReview).apply {
+            visibility = if (puzzle || gameModel.reviewMode || gameModel.analysisMode) View.VISIBLE else View.GONE
+            contentDescription = activity.getString(if (puzzle) R.string.cd_exit_puzzle else R.string.cd_exit_review)
+        }
         activity.findViewById<View>(R.id.btnResetView).apply {
             isActivated = gameModel.exploring
             contentDescription = activity.getString(

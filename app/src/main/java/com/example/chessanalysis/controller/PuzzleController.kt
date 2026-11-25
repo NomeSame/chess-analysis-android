@@ -174,7 +174,7 @@ class PuzzleController(
             .show()
     }
 
-    private fun startPuzzle(eloMin: Int, eloMax: Int, enabledGroups: Set<PuzzleThemeGroup>) {
+    internal fun startPuzzle(eloMin: Int, eloMax: Int, enabledGroups: Set<PuzzleThemeGroup>) {
         val pm = puzzleManager ?: return
         val allPuzzles = pm.allAvailablePuzzles()
         puzzleCandidates = pm.filterPuzzles(allPuzzles, eloMin, eloMax, enabledGroups)
@@ -217,6 +217,7 @@ class PuzzleController(
         tvPuzzleRating.visibility = View.VISIBLE
         btnPuzzleSkip.visibility = View.VISIBLE
         btnPuzzleHint.visibility = View.VISIBLE
+        activity.analysisController.updateResetButton()
         chessBoard.lastMoveFrom = null
         chessBoard.lastMoveTo = null
         chessBoard.hintSquare = null
@@ -235,7 +236,7 @@ class PuzzleController(
         btnPuzzleHint.visibility = View.GONE
         setPuzzleChrome(false)
         activity.gamePlayController.newGame()
-
+        activity.navigation.showTraining()
     }
 
     private fun setPuzzleChrome(puzzle: Boolean) {

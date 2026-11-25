@@ -54,6 +54,12 @@ class MainNavigationControllerTest {
     }
 
     @Test
+    fun `leaving a puzzle can return to training`() {
+        navigation.showTraining()
+        assertEquals(listOf(R.id.pageTraining), visiblePages())
+    }
+
+    @Test
     fun `back returns to the board once and then leaves the app`() {
         select(R.id.nav_stats)
         assertTrue(navigation.backToBoard())
