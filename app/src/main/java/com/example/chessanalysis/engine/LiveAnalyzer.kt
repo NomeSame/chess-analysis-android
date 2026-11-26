@@ -250,7 +250,7 @@ class LiveAnalyzer(
                 if (resp.isBlank()) break
                 when {
                     resp.startsWith("info") && resp.contains(" multipv ") ->
-                        parseInfo(resp)?.let {
+                        parseLiveInfo(resp)?.let {
                             lines[it.rank] = it.preservingPvFrom(lines[it.rank])
                             changed = true
                         }
@@ -286,7 +286,7 @@ class LiveAnalyzer(
             val resp = engine.getResponse()
             if (resp.isBlank()) { try { Thread.sleep(5) } catch (_: InterruptedException) {}; continue }
             if (resp.startsWith("bestmove")) break
-            if (resp.startsWith("info") && resp.contains(" multipv ")) parseInfo(resp)?.let {
+            if (resp.startsWith("info") && resp.contains(" multipv ")) parseLiveInfo(resp)?.let {
                 cand[it.rank] = it.preservingPvFrom(cand[it.rank])
             }
         }
@@ -313,6 +313,18 @@ class LiveAnalyzer(
             if (r.isBlank()) try { Thread.sleep(5) } catch (_: InterruptedException) {}
         }
     }
+
+    /**
+     * The JNI wrapper delivers every engine line including its trailing newline, so the last PV
+     * token reads e.g. "d8h4\n" and [parseInfo] drops it. For a mate-in-1 the PV has exactly one
+     * move, which left the eval bars and the hint without a move. Live analysis and the opponent's
+     * move choice therefore parse the trimmed line.
+     *
+     * The game review deliberately keeps using the raw [parseInfo]: its PVs feed the sacrifice
+     * detection, and changing them would shift move classes without the corpus measurement that
+     * MOVE_CLASSIFICATION_CALIBRATION.md requires.
+     */
+    private fun parseLiveInfo(line: String): PvLine? = parseInfo(line.trimEnd())
 
     private fun parseInfo(line: String): PvLine? {
         val t = line.split(" ")

@@ -123,6 +123,52 @@ class LiveAnalyzerParseInfoTest {
         assertEquals(22, pl.reachedDepth)
     }
 
+    private fun parseLiveInfo(line: String): LiveAnalyzer.PvLine? {
+        val m = LiveAnalyzer::class.java.getDeclaredMethod("parseLiveInfo", String::class.java)
+        m.isAccessible = true
+        return m.invoke(analyzer, line) as LiveAnalyzer.PvLine?
+    }
+
+    // Regression: the JNI wrapper keeps the trailing newline of every engine line. A mate-in-1 PV
+    // consists of a single move, so the eval bars and the hint showed no move in mating positions.
+    @Test
+    fun `live parser keeps a single mating move despite the trailing newline`() {
+        val pl = parseLiveInfo("info depth 22 seldepth 2 multipv 1 score mate 1 nodes 40 time 1 pv d8h4\n")
+        assertEquals(1, pl!!.mate)
+        assertEquals("d8h4", pl.firstMove)
+        assertEquals(listOf("d8h4"), pl.pv)
+    }
+
+    @Test
+    fun `live parser keeps the last pv move with lf or crlf endings`() {
+        assertEquals(listOf("e2e4", "e7e5", "g1f3"),
+            parseLiveInfo("info depth 20 multipv 2 score cp 30 pv e2e4 e7e5 g1f3\n")!!.pv)
+        assertEquals(listOf("e2e4", "e7e5", "g1f3"),
+            parseLiveInfo("info depth 20 multipv 2 score cp 30 pv e2e4 e7e5 g1f3\r\n")!!.pv)
+    }
+
+    @Test
+    fun `live parser handles promotion mate as single move`() {
+        val pl = parseLiveInfo("info depth 22 multipv 3 score mate 1 pv a7a8q\n")
+        assertEquals(3, pl!!.rank)
+        assertEquals("a7a8q", pl.firstMove)
+    }
+
+    @Test
+    fun `live parser still returns score only lines without a move`() {
+        val pl = parseLiveInfo("info depth 12 multipv 1 score mate 1\n")
+        assertEquals(1, pl!!.mate)
+        assertNull(pl.firstMove)
+    }
+
+    // Invariant for the calibration corpus: the game review keeps the raw parser, whose behaviour
+    // on newline-terminated lines must not change silently (see MOVE_CLASSIFICATION_CALIBRATION.md).
+    @Test
+    fun `review parser behaviour on newline terminated lines is frozen`() {
+        assertNull(parseInfo("info depth 16 multipv 1 score mate 1 pv d8h4\n")!!.firstMove)
+        assertEquals(listOf("e2e4", "e7e5"), parseInfo("info depth 16 multipv 1 score cp 30 pv e2e4 e7e5 g1f3\n")!!.pv)
+    }
+
     @Test
     fun `pv stops at non-move token`() {
         val line = "info depth 20 multipv 1 score cp 5 pv e2e4 e7e5 currmove g1f3"
