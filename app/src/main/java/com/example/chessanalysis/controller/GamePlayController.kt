@@ -432,12 +432,6 @@ class GamePlayController(
         playMoveSound(SoundEventDetector.detect(fenB, chessBoard.getFen()))
     }
 
-    fun toggleHint() {
-        if (chessBoard.hintSquare != null) { chessBoard.hintSquare = null; return }
-        val uci = gameModel.bestMoveUci ?: return
-        if (uci.length < 4) return
-        val fromCol = uci[0] - 'a'
-        val fromRow = '8' - uci[1]
-        if (fromRow in 0..7 && fromCol in 0..7) chessBoard.hintSquare = Pair(fromRow, fromCol)
-    }
+    /** 1st tap: piece of the engine's best move, 2nd: arrow to its target square, 3rd: off. */
+    fun toggleHint() = chessBoard.advanceHint(gameModel.bestMoveUci)
 }

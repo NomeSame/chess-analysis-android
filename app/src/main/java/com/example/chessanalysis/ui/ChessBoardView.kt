@@ -1,5 +1,7 @@
 package com.example.chessanalysis.ui
 
+import com.example.chessanalysis.model.HintStage
+
 import android.content.Context
 import android.animation.ValueAnimator
 import android.graphics.*
@@ -50,7 +52,10 @@ class ChessBoardView @JvmOverloads constructor(
         set(value) { field = value; invalidateOutline(); invalidate() }
     var interactionEnabled = true // when false, board taps are ignored (history-review mode)
     var hintSquare: Pair<Int, Int>? = null // glow the source square of the engine's best move
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; if (value == null) hintArrow = null; invalidate() }
+    /** Second hint stage: arrow to the target square. Clearing [hintSquare] clears it too. */
+    var hintArrow: BestMoveArrow? = null
+        private set(value) { field = value; invalidate() }
     var lastMoveFrom: Pair<Int, Int>? = null // origin square of the most recent move (yellow tint)
         set(value) { field = value; invalidate() }
     var lastMoveTo: Pair<Int, Int>? = null // destination square of the most recent move (same yellow tint)
@@ -324,6 +329,7 @@ class ChessBoardView @JvmOverloads constructor(
     private val legalMoveColor = Color.argb(60, 0, 0, 0)
     private val lastMoveColor = Color.argb(90, 255, 225, 70) // light yellow tint for the last move's origin
     private val hintColor = Color.argb(150, 80, 200, 255)
+    private val hintArrowColor = Color.argb(220, 40, 160, 230)
     private val coordColor = Color.rgb(80, 80, 80)
     var sideToMove = 'w'
     var halfMoveClock = 0
@@ -788,9 +794,8 @@ class ChessBoardView @JvmOverloads constructor(
             }
         }
 
-        // Best-move arrow (analysis mode)
-        val arrow = bestMoveArrow
-        if (showBestMoveArrow && arrow != null) {
+        // Best-move arrow (analysis mode), then the hint arrow (Tipp, 2nd stage) on top
+        for (arrow in listOfNotNull(bestMoveArrow?.takeIf { showBestMoveArrow }, hintArrow)) {
             val fromSqCx = boardStartX + (if (flipBoard) 7 - arrow.fromCol else arrow.fromCol) * sqSize + sqSize / 2f
             val fromSqCy = (if (flipBoard) 7 - arrow.fromRow else arrow.fromRow) * sqSize + sqSize / 2f
             val toSqCx = boardStartX + (if (flipBoard) 7 - arrow.toCol else arrow.toCol) * sqSize + sqSize / 2f
@@ -883,6 +888,26 @@ class ChessBoardView @JvmOverloads constructor(
             canvas.drawText(('a' + col).toString(), boardStartX + (i + 1) * sqSize - 4f, boardW - 4f, textPaint)
         }
         textPaint.textAlign = Paint.Align.CENTER
+    }
+
+    /**
+     * Tipp button, one stage per call: 1st marks the piece of [uci], 2nd adds an arrow to its
+     * target square, 3rd clears both. Without a usable move the hint is cleared.
+     */
+    fun advanceHint(uci: String?) {
+        val next = when {
+            hintArrow != null -> HintStage.NONE
+            hintSquare != null -> HintStage.ARROW
+            else -> HintStage.PIECE
+        }
+        val move = HintStage.parseUci(uci)
+        if (next == HintStage.NONE || move == null) { hintSquare = null; return }
+        val (from, to) = move
+        hintSquare = from
+        hintArrow = if (next == HintStage.ARROW) {
+            BestMoveArrow(from.first, from.second, to.first, to.second,
+                board[from.first][from.second]?.type ?: ' ', hintArrowColor)
+        } else null
     }
 
     private fun drawSideLabel(canvas: Canvas, edgeX: Float, y: Float, boardW: Float, h: Float, isWhite: Boolean, alignRight: Boolean) {

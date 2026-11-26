@@ -458,8 +458,8 @@ class PuzzleController(
     private fun showHint() {
         val s = session ?: return
         if (!chessBoard.interactionEnabled) return
-        val move = s.expected ?: return
-        chessBoard.hintSquare = Pair(8 - (move[1] - '0'), move[0] - 'a')
+        // 1st tap: piece to move, 2nd: arrow to the target square, 3rd: off.
+        chessBoard.advanceHint(s.expected ?: return)
     }
 
     private fun playPuzzleSound() {
