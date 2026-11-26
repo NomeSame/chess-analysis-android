@@ -361,6 +361,7 @@ class GamePlayController(
     }
 
     fun newGame() {
+        activity.puzzleController.onReviewClosed()
         gameModel.vsEngine = false
         settingsRepo.clockEnabled = false
         resetClock()

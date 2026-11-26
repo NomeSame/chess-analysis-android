@@ -84,6 +84,7 @@ class GameHistoryController(
     }
 
     fun loadGame(rec: GameRecord) {
+        activity.puzzleController.onReviewClosed()
         activity.navigation.showBoard()
         chessBoard.setupMode = false
         activity.btnSetup.text = activity.getString(R.string.setup_board)

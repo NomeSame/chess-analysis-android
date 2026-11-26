@@ -50,12 +50,20 @@ class PuzzleController(
     private lateinit var tvPuzzleFeedback: TextView
     private lateinit var btnPuzzleSkip: Button
     private lateinit var btnPuzzleHint: Button
+    private lateinit var btnPuzzleResume: Button
+    /** A puzzle is shown in the review; the session (candidates, counter) waits to be resumed. */
+    private var pausedForReview = false
+    private var reviewedStartFen: String? = null
 
     val isActive: Boolean get() = puzzleMode
     internal val activeSession: PuzzleSession? get() = session
+    internal val canResumeAfterReview: Boolean get() = pausedForReview
 
-    private companion object {
+    internal companion object {
         const val REPLY_DELAY_MS = 500L
+
+        /** A limited session ends once its last puzzle was played; an infinite one never does. */
+        fun sessionFinished(remaining: Int, infinite: Boolean): Boolean = remaining == 0 && !infinite
     }
 
     fun init() {
@@ -69,6 +77,8 @@ class PuzzleController(
         btnPuzzleSkip.setOnClickListener { skipPuzzle() }
         btnPuzzleHint = activity.findViewById(R.id.btnPuzzleHint)
         btnPuzzleHint.setOnClickListener { showHint() }
+        btnPuzzleResume = activity.findViewById(R.id.btnPuzzleResume)
+        btnPuzzleResume.setOnClickListener { resumeAfterReview() }
         activity.findViewById<View>(R.id.btnPuzzles).setOnClickListener { showPuzzleSetupDialog() }
     }
 
@@ -394,14 +404,8 @@ class PuzzleController(
             .setMessage(msg + remainingText)
             .setCancelable(false)
             .setPositiveButton(
-                if (puzzleCountRemaining == 0 && !puzzleCountInfinite) R.string.puzzle_finish else R.string.puzzle_next
-            ) { _, _ ->
-                if (puzzleCountRemaining == 0 && !puzzleCountInfinite) {
-                    exitPuzzleMode()
-                } else {
-                    enterPuzzleMode(takeNextPuzzle())
-                }
-            }
+                if (sessionFinished(puzzleCountRemaining, puzzleCountInfinite)) R.string.puzzle_finish else R.string.puzzle_next
+            ) { _, _ -> advanceOrFinish() }
             .setNeutralButton(R.string.puzzle_review) { _, _ -> reviewCurrentPuzzle() }
             .setNegativeButton(R.string.puzzle_back) { _, _ -> exitPuzzleMode() }
             .show()
@@ -437,10 +441,26 @@ class PuzzleController(
     }
 
     private fun advanceOrFinish() {
-        if (puzzleCountRemaining == 0 && !puzzleCountInfinite) exitPuzzleMode() else enterPuzzleMode(takeNextPuzzle())
+        if (sessionFinished(puzzleCountRemaining, puzzleCountInfinite)) exitPuzzleMode() else enterPuzzleMode(takeNextPuzzle())
     }
 
-    private fun reviewCurrentPuzzle() {
+    /** Leaves the puzzle review and continues the session with the next puzzle (or finishes it). */
+    internal fun resumeAfterReview() {
+        if (!pausedForReview) return
+        val stillOnPuzzle = gameModel.positionHistory.firstOrNull() == reviewedStartFen
+        onReviewClosed()
+        if (!stillOnPuzzle) return
+        activity.analysisController.closeReview()
+        advanceOrFinish()
+    }
+
+    /** Called whenever the review closes or another game replaces it: the paused session is dropped. */
+    fun onReviewClosed() {
+        pausedForReview = false
+        if (::btnPuzzleResume.isInitialized) btnPuzzleResume.visibility = View.GONE
+    }
+
+    internal fun reviewCurrentPuzzle() {
         val puzzle = session?.puzzle ?: return
         leavePuzzleViews()
         val fens = solutionFens(puzzle)
@@ -453,6 +473,13 @@ class PuzzleController(
         gameModel.viewIndex = gameModel.positionHistory.lastIndex
         gameModel.liveSessionActive = false
         activity.analysisController.enterReviewMode()
+        pausedForReview = true
+        reviewedStartFen = fens.first()
+        btnPuzzleResume.setText(
+            if (sessionFinished(puzzleCountRemaining, puzzleCountInfinite)) R.string.puzzle_resume_finish
+            else R.string.puzzle_resume
+        )
+        btnPuzzleResume.visibility = View.VISIBLE
     }
 
     private fun showHint() {

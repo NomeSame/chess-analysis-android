@@ -259,6 +259,7 @@ class AnalysisReviewController(
     }
 
     fun enterReviewMode() {
+        activity.puzzleController.onReviewClosed()
         activity.navigation.showBoard()
         gameModel.reviewMode = true
         gameModel.exploring = false
@@ -279,6 +280,7 @@ class AnalysisReviewController(
     }
 
     fun exitReviewMode() {
+        activity.puzzleController.onReviewClosed()
         gameModel.reviewMode = false
         gameModel.theoryMode = false
         theoryController?.currentTheory = null
@@ -544,6 +546,7 @@ class AnalysisReviewController(
 
     /** Removes review views after the game model already switched to another game. */
     fun hideReviewUi() {
+        activity.puzzleController.onReviewClosed()
         lastReview = null
         theoryController?.currentTheory = null
         activity.findViewById<View>(R.id.btnReviewAnalyze).visibility = View.GONE

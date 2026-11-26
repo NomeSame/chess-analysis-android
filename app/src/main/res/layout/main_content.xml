@@ -263,6 +263,16 @@
                 </LinearLayout>
 
                 <Button
+                    android:id="@+id/btnPuzzleResume"
+                    style="@style/Widget.Material3.Button.Icon"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/puzzle_resume"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_play" app:iconGravity="textStart" />
+
+                <Button
                     android:id="@+id/btnReviewAnalyze"
                     style="@style/Widget.Material3.Button.Icon"
                     android:layout_width="match_parent"
