@@ -24,6 +24,8 @@ class EngineThroughputDeviceTest {
     )
 
     @Test fun depthIsReachedAndRepeatedRunsAreIdentical() {
+        // Activity teardown is asynchronous; hand the process-wide JNI engine over only after it stops.
+        com.example.chessanalysis.engine.EngineHolder.awaitShutdown()
         val engine = StockfishEngine()
         val analyzer = LiveAnalyzer(engine)
         try {

@@ -58,7 +58,7 @@ object SavedGameRepository {
         snapshot.validate()
         val cleanName = normalizeName(name)
         require(cleanName.isNotEmpty()) { "Saved-game name must not be empty" }
-        val templates = loadTemplates(context).toMutableList()
+        val templates = loadTemplates(context, strict = true).toMutableList()
         require(templates.none { sameName(it.name, cleanName) }) { "A saved game with this name already exists" }
         val template = SavedGameTemplate(
             id = UUID.randomUUID().toString(),
@@ -80,7 +80,7 @@ object SavedGameRepository {
         now: Long = System.currentTimeMillis()
     ): Boolean {
         snapshot.validate()
-        val templates = loadTemplates(context).toMutableList()
+        val templates = loadTemplates(context, strict = true).toMutableList()
         val index = templates.indexOfFirst { it.id == id }
         if (index < 0) return false
         val old = templates[index]
@@ -91,7 +91,7 @@ object SavedGameRepository {
 
     @Synchronized
     fun delete(context: Context, id: String): Boolean {
-        val templates = loadTemplates(context).toMutableList()
+        val templates = loadTemplates(context, strict = true).toMutableList()
         val removed = templates.removeAll { it.id == id }
         if (removed) saveTemplates(context, templates)
         return removed
@@ -100,7 +100,7 @@ object SavedGameRepository {
     private fun sameName(a: String, b: String): Boolean =
         normalizeName(a).lowercase(Locale.ROOT) == normalizeName(b).lowercase(Locale.ROOT)
 
-    private fun loadTemplates(context: Context): List<SavedGameTemplate> {
+    private fun loadTemplates(context: Context, strict: Boolean = false): List<SavedGameTemplate> {
         val file = File(context.filesDir, TEMPLATES_FILE_NAME)
         return try {
             val text = readAtomic(file)
@@ -110,6 +110,7 @@ object SavedGameRepository {
                     try {
                         add(templateFromJson(arr.getJSONObject(i)))
                     } catch (e: Exception) {
+                        if (strict) throw e
                         Log.w("SavedGameRepository", "Skipping invalid saved-game entry $i", e)
                     }
                 }
@@ -117,6 +118,7 @@ object SavedGameRepository {
         } catch (_: java.io.FileNotFoundException) {
             emptyList()
         } catch (e: Exception) {
+            if (strict) throw e
             Log.w("SavedGameRepository", "Ignoring invalid saved-game file", e)
             emptyList()
         }
@@ -128,39 +130,9 @@ object SavedGameRepository {
         atomicWrite(File(context.filesDir, TEMPLATES_FILE_NAME), arr.toString(2))
     }
 
-    private fun readAtomic(file: File): String {
-        val backup = File(file.path + ".bak")
-        if (backup.exists()) {
-            if (file.exists() && !file.delete()) error("Cannot discard incomplete ${file.path}")
-            if (!backup.renameTo(file)) error("Cannot restore ${backup.path}")
-        }
-        return file.bufferedReader().use { it.readText() }
-    }
+    private fun readAtomic(file: File): String = AtomicTextFile.read(file)
 
-    private fun atomicWrite(file: File, content: String) {
-        val pending = File(file.path + ".new")
-        val backup = File(file.path + ".bak")
-        pending.parentFile?.mkdirs()
-        val output = pending.outputStream()
-        try {
-            output.write(content.toByteArray(Charsets.UTF_8))
-            output.fd.sync()
-            output.close()
-
-            if (backup.exists() && !backup.delete()) error("Cannot remove stale backup ${backup.path}")
-            if (file.exists() && !file.renameTo(backup)) error("Cannot back up ${file.path}")
-            if (!pending.renameTo(file)) error("Cannot publish ${pending.path}")
-            if (backup.exists() && !backup.delete()) {
-                Log.w("SavedGameRepository", "Could not remove completed-write backup ${backup.path}")
-            }
-        } catch (e: Exception) {
-            runCatching { output.close() }
-            pending.delete()
-            if (!file.exists() && backup.exists()) backup.renameTo(file)
-            throw e
-        }
-    }
-
+    private fun atomicWrite(file: File, content: String) = AtomicTextFile.write(file, content)
     private fun snapshotToJson(snapshot: LiveGameSnapshot) = JSONObject().apply {
         put("startFen", snapshot.startFen)
         put("fens", JSONArray(snapshot.fens))

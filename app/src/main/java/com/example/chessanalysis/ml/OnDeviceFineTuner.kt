@@ -28,6 +28,8 @@ class OnDeviceFineTuner(private val context: Context) {
     ): Array<BooleanArray> {
         val byPiece = mutableMapOf<Char, MutableList<Pair<BooleanArray, Float>>>()
         for ((i, s) in samples.withIndex()) {
+            if (s.maskFlat.size != MASK * MASK || s.maskFlat.any { it !in 0..1 } ||
+                s.correctPiece !in "PNBRQKpnbrqk") continue
             val mask = BooleanArray(MASK * MASK) { s.maskFlat[it] == 1 }
             val weight = ALPHA.pow((samples.size - 1 - i).toFloat())
             byPiece.getOrPut(s.correctPiece) { mutableListOf() }.add(mask to weight)

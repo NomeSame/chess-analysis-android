@@ -3,37 +3,32 @@ package com.example.chessanalysis.engine
 import com.example.chessanalysis.ui.ChessBoardView
 
 object DrawDetector {
-
     fun isFiftyMoves(halfMoveClock: Int): Boolean = halfMoveClock >= 100
 
     fun isThreefoldRepetition(positionHistory: List<String>): Boolean {
-        if (positionHistory.size < 4) return false
-        val seen = mutableMapOf<String, Int>()
-        for (fen in positionHistory) {
-            val parts = fen.split(" ")
-            val key = parts.take(4).joinToString(" ")
-            seen[key] = (seen[key] ?: 0) + 1
-            if (seen[key] == 3) return true
-        }
-        return false
+        val current = positionHistory.lastOrNull()?.let(::repetitionKey) ?: return false
+        return positionHistory.count { repetitionKey(it) == current } >= 3
+    }
+
+    private fun repetitionKey(fen: String): String {
+        val fields = fen.trim().split(Regex("\\s+")).take(4).toMutableList()
+        // FIDE 9.2.3: an EP target changes a position only if the capture is legal.
+        if (fields.size == 4 && fields[3] != "-" && !SanFormatter.hasLegalEnPassant(fen)) fields[3] = "-"
+        return fields.joinToString(" ")
     }
 
     fun isInsufficientMaterial(board: Array<Array<ChessBoardView.Piece?>>): Boolean {
-        val pieces = mutableListOf<ChessBoardView.Piece>()
+        val pieces = board.flatMap { it.toList() }.filterNotNull()
+        if (pieces.count { it.type == 'K' && it.isWhite } != 1 ||
+            pieces.count { it.type == 'K' && !it.isWhite } != 1) return false
+        val nonKings = pieces.filter { it.type != 'K' }
+        if (nonKings.isEmpty()) return true
+        if (nonKings.size == 1) return nonKings.single().type in "BN"
+        if (nonKings.any { it.type != 'B' }) return false
+        val colors = mutableSetOf<Int>()
         for (row in 0..7) for (col in 0..7) {
-            board[row][col]?.let { pieces.add(it) }
+            if (board[row][col]?.type == 'B') colors.add((row + col) % 2)
         }
-        if (pieces.size > 3) return false
-        if (pieces.size == 2) {
-            val hasKing = pieces.any { it.type == 'K' }
-            val hasKing2 = pieces.all { it.type == 'K' }
-            return hasKing && hasKing2
-        }
-        if (pieces.size == 3) {
-            val bishops = pieces.count { it.type == 'B' }
-            val knights = pieces.count { it.type == 'N' }
-            return (bishops == 1 && knights == 0) || (knights == 1 && bishops == 0)
-        }
-        return false
+        return colors.size == 1
     }
 }

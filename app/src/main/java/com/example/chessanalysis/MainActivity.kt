@@ -29,6 +29,7 @@ import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.isActive
 
 class MainActivity : AppCompatActivity() {
 
@@ -91,7 +92,10 @@ class MainActivity : AppCompatActivity() {
             this, gameModel, chessBoard, analyzer, settingsRepo, lichessExplorer, analysisController
         )
         analysisController.theoryController = theoryController
-        analysisController.onReviewCompleted = { if (BuildConfig.DEBUG) writeAnalysisLog() }
+        analysisController.onReviewCompleted = {
+            if (BuildConfig.DEBUG) runCatching { writeAnalysisLog() }
+                .onFailure { android.util.Log.w("AnalysisLog", "Could not export debug timings", it) }
+        }
 
         importController = ImportExportController(this, gameModel, chessBoard, settingsRepo, analyzer)
         settingsController = SettingsDrawerController(this, gameModel, chessBoard, soundManager, settingsRepo)
@@ -126,7 +130,9 @@ class MainActivity : AppCompatActivity() {
 
         gamePlayController.initPromotionCallback()
 
-        analyzer.onUpdate = { fen, lines -> runOnUiThread { analysisController.renderAnalysis(fen, lines) } }
+        analyzer.onUpdate = { fen, lines -> runOnUiThread {
+            if (!isDestroyed && !isFinishing) analysisController.renderAnalysis(fen, lines)
+        } }
 
         chessBoard.onBadgeLongPress = { cls, tooltipText ->
             if (cls != null) MaterialAlertDialogBuilder(this).setTitle(cls.label).setMessage(tooltipText ?: cls.label).setPositiveButton("OK", null).show()
@@ -221,28 +227,22 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         liveGameSaveController.startAutoSave()
+        gamePlayController.resumeClockDisplay()
     }
 
     override fun onStop() {
+        gamePlayController.stopClockDisplay()
         liveGameSaveController.stopAutoSave()
         liveGameSaveController.flushDraftNow()
         super.onStop()
     }
 
     private suspend fun initEngine() = withContext(Dispatchers.IO) {
-        if (EngineHolder.ready) {
-            withContext(Dispatchers.Main) {
-                tvStatus.text = getString(R.string.ready)
-                analysisController.requestAnalysis()
-                gamePlayController.maybeEngineMove()
-            }
-            return@withContext
-        }
         withContext(Dispatchers.Main) { tvStatus.text = getString(R.string.initializing) }
         try {
-            val engineReady = engine.init(this@MainActivity)
+            val startup = coroutineContext
+            val engineReady = EngineHolder.start(this@MainActivity) { !startup.isActive }
             if (engineReady) {
-                EngineHolder.ready = true
                 withContext(Dispatchers.Main) {
                     tvStatus.text = getString(R.string.ready)
                     analyzer.start()
@@ -267,15 +267,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        analyzer.onUpdate = null
         analysisController.stopAutoPlay()
+        coachController.cancelCoach()
+        puzzleController.close()
+        importController.close()
+        gamePlayController.stopClockDisplay()
         liveGameSaveController.close()
         soundManager.release()
-        if (isFinishing) {
-            // The response consumer must stop before the engine can be initialized again.
-            analyzer.stop()
-            engine.shutdown()
-            EngineHolder.ready = false
-        }
+        if (isFinishing) EngineHolder.shutdown()
     }
 
     @Suppress("DEPRECATION")

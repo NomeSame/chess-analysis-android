@@ -107,14 +107,16 @@ class GameReviewerTest {
     @Test
     fun `stalemate does not produce mate classification`() {
         // Real stalemate: black king h8, white queen g6, black to move, not in check, no legal moves.
-        val stalemate = "7k/8/8/6Q1/8/8/8/4K3 b - - 0 1"
+        // (The earlier fixture had the queen on g5, where Kh7 is legal; it only passed because a
+        // position without engine lines was taken for stalemate whenever the king was not in check.)
+        val stalemate = "7k/8/6Q1/8/8/8/8/4K3 b - - 0 1"
         val fens = listOf(
             "7k/8/8/6Q1/8/8/8/4K3 w - - 0 1",
             stalemate
         )
-        // Terminal position (no engine lines) -> reviewer's isCheckmateFen must say "not mate" (false/stalemate).
+        // Terminal position (no engine lines) -> the rules decide: stalemate, not mate.
         val lines = listOf(
-            listOf(pv(1, cp = 100, first = "g6g7")),
+            listOf(pv(1, cp = 100, first = "g5g6")),
             emptyList()
         )
         val r = reviewer.review(fens, lines)

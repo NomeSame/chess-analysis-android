@@ -20,7 +20,7 @@ object LlamaRunner {
 
     init {
         var ok = false
-        if (BuildConfig.LLAMA_ENABLED) {
+        if (BuildConfig.LLAMA_ENABLED && StockfishLibrary.forThisDevice() == StockfishLibrary.DOTPROD) {
             try {
                 System.loadLibrary("llama_jni")
                 ok = true

@@ -5,10 +5,10 @@ import android.util.Log
 import com.example.chessanalysis.R
 import java.io.File
 
-class StockfishEngine {
+class StockfishEngine : AnalysisEngine {
     companion object {
         private const val TAG = "StockfishEngine"
-        init {
+        private val libraryLoaded by lazy {
             System.loadLibrary(StockfishLibrary.forThisDevice())
         }
 
@@ -16,15 +16,15 @@ class StockfishEngine {
         const val MAX_ELO = 3200   // >= MAX_ELO means "full strength" (UCI_LimitStrength off)
         const val ELO_FLOOR = 1320 // Stockfish's lowest valid UCI_Elo; below this we use Skill Level
 
-        fun isValidFenPlacement(fen: String): Boolean {
-            val placement = fen.split(" ").firstOrNull() ?: return false
-            var wK = 0; var bK = 0
-            for (c in placement) { if (c == 'K') wK++; else if (c == 'k') bK++ }
-            return wK == 1 && bK == 1
-        }
+        fun isValidFenPlacement(fen: String): Boolean =
+            com.example.chessanalysis.model.FenValidation.isEngineSafe(fen)
+
+        /** The native engine is process-wide: start-up and shutdown must never overlap. */
+        private val lifecycle = Any()
     }
 
     private var initialized = false
+    @Volatile private var abortStartUp = false
     private var pendingElo = MAX_ELO
 
     external fun nativeInit()
@@ -37,12 +37,16 @@ class StockfishEngine {
     /**
      * Initialise the engine. Returns false (and shuts the engine down) if the NNUE
      * networks could not be loaded, so the caller can decide whether to enable analysis.
+     * Blocking; a concurrent [shutdown] makes it give up and return false.
      */
-    fun init(context: Context): Boolean {
+    fun init(context: Context): Boolean = synchronized(lifecycle) { startUp(context) }
+
+    private fun startUp(context: Context): Boolean {
         if (initialized) return true
         // Stockfish 18 needs BOTH networks: big (EvalFile) + small (EvalFileSmall).
         val smallPath = extractRaw(context, R.raw.nnue_network, "nnue_small.nnue")
         val bigPath = extractRaw(context, R.raw.nnue_big, "nnue_big.nnue")
+        libraryLoaded
         nativeInit()
         initialized = true
         sendCommand("uci")
@@ -110,7 +114,7 @@ class StockfishEngine {
      * Records a requested playing strength. UI callers deliberately only update this value: sending
      * UCI commands can wait on native engine output. The analyzer worker opts into immediate apply.
      */
-    fun setElo(elo: Int, applyImmediately: Boolean = false) {
+    override fun setElo(elo: Int, applyImmediately: Boolean) {
         pendingElo = elo
         if (initialized && applyImmediately) applyElo(elo)
     }
@@ -144,17 +148,17 @@ class StockfishEngine {
         return nativeGetScore()
     }
 
-    fun sendCommand(command: String) {
+    override fun sendCommand(command: String) {
         nativeSendCommand(command)
     }
 
-    fun getResponse(): String {
+    override fun getResponse(): String {
         return nativeGetResponse()
     }
 
     fun waitFor(expected: String, timeoutMs: Long = 5000): Boolean {
         val start = System.currentTimeMillis()
-        while (System.currentTimeMillis() - start < timeoutMs) {
+        while (!abortStartUp && System.currentTimeMillis() - start < timeoutMs) {
             val resp = getResponse()
             if (resp.isNotBlank()) {
                 Log.d("Stockfish", "<- $resp")
@@ -165,7 +169,7 @@ class StockfishEngine {
         return false
     }
 
-    fun setPosition(fen: String, moves: List<String> = emptyList()) {
+    override fun setPosition(fen: String, moves: List<String>) {
         if (!isValidFenPlacement(fen)) {
             Log.e(TAG, "setPosition: invalid FEN (king count != 1 per side), falling back to startpos: $fen")
             setPositionStartpos(moves)
@@ -180,7 +184,7 @@ class StockfishEngine {
         sendCommand("position startpos$moveStr")
     }
 
-    fun go(depth: Int? = null, movetime: Long? = null): String {
+    override fun go(depth: Int?, movetime: Long?): String {
         var cmd = "go"
         depth?.let { cmd += " depth $it" }
         movetime?.let { cmd += " movetime $it" }
@@ -205,16 +209,16 @@ class StockfishEngine {
         return bestMove
     }
 
-    fun stop() {
+    override fun stop() {
         sendCommand("stop")
     }
 
-    fun setMultiPv(n: Int) {
+    override fun setMultiPv(n: Int) {
         sendCommand("setoption name MultiPV value $n")
     }
 
     /** Remove transposition-table state so a fixed-depth position search is order-independent. */
-    fun clearHash() {
+    override fun clearHash() {
         sendCommand("setoption name Clear Hash")
     }
 
@@ -223,17 +227,24 @@ class StockfishEngine {
      * With [movetimeMs] set, the search also gets a time budget (`go depth D movetime T`): Stockfish
      * stops at whichever bound it hits first. Game reviews deliberately omit that optional budget.
      */
-    fun startSearch(depth: Int, movetimeMs: Long? = null) {
+    override fun startSearch(depth: Int, movetimeMs: Long?) {
         var cmd = "go depth $depth"
         movetimeMs?.let { cmd += " movetime $it" }
         sendCommand(cmd)
     }
 
+    /** Makes a running [init] give up soon; [shutdown] calls this before waiting for it. */
+    fun requestShutdown() { abortStartUp = true }
+
     fun shutdown() {
-        if (initialized) {
-            // nativeShutdown owns the single quit command and waits for the native worker.
-            nativeShutdown()
-            initialized = false
+        requestShutdown()
+        synchronized(lifecycle) {
+            if (initialized) {
+                // nativeShutdown owns the single quit command and waits for the native worker.
+                nativeShutdown()
+                initialized = false
+            }
+            abortStartUp = false
         }
     }
 }

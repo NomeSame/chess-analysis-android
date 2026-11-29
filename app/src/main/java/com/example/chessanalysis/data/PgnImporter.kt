@@ -21,7 +21,14 @@ object PgnImporter {
 
     fun parse(text: String): Game? {
         val tags = Regex("""\[\s*(\w+)\s+"((?:\\.|[^"\\])*)"\s*]""").findAll(text)
-            .associate { it.groupValues[1] to unescapeTag(it.groupValues[2]) }
+            .toList().let { matches ->
+                var previousEnd: Int? = null
+                matches.takeWhile { match ->
+                    val adjacent = previousEnd?.let { stripComments(text.substring(it, match.range.first)).isBlank() } ?: true
+                    previousEnd = match.range.last + 1
+                    adjacent
+                }
+            }.associate { it.groupValues[1] to unescapeTag(it.groupValues[2]) }
         val startFen = tags["FEN"]?.trim()?.takeIf { it.isNotEmpty() } ?: START_FEN
 
         var mt = text.replace(Regex("""(?m)^\s*\[[^\n\]]*]\s*$"""), " ") // [Tag "…"] lines
@@ -39,9 +46,9 @@ object PgnImporter {
             if (t.isEmpty()) continue
             if (t == "1-0" || t == "0-1" || t == "1/2-1/2") {
                 resultTag = resultTag ?: t            // record trailing result if no [Result] tag
-                continue
+                break
             }
-            if (t == "*") continue
+            if (t == "*") break
             if (t.matches(Regex("""\d+"""))) continue   // stray move number
             t = t.replace(Regex("""[?!]+$"""), "")      // "?!" / "!?" / "??" annotation suffixes
             if (t.isEmpty()) continue
@@ -59,7 +66,7 @@ object PgnImporter {
         val sb = StringBuilder()
         var depth = 0
         for (c in s) when (c) {
-            '{' -> depth++
+            '{' -> { if (depth == 0) sb.append(' '); depth++ }
             '}' -> if (depth > 0) depth--
             else -> if (depth == 0) sb.append(c)
         }
@@ -71,7 +78,7 @@ object PgnImporter {
         val sb = StringBuilder()
         var depth = 0
         for (c in s) when (c) {
-            '(' -> depth++
+            '(' -> { if (depth == 0) sb.append(' '); depth++ }
             ')' -> if (depth > 0) depth--
             else -> if (depth == 0) sb.append(c)
         }

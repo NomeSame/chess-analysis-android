@@ -191,6 +191,8 @@ class SetupModeController(
     }
 
     fun enterSetupMode() {
+        activity.analysisController.hideReviewUi()
+        activity.gamePlayController.resetClock()
         activity.navigation.showBoard()
         hideFlipButton()
         gameModel.vsEngine = false
@@ -223,6 +225,7 @@ class SetupModeController(
                     if (crop != null) {
                         val pieceChar = if (correctPiece.isWhite) correctPiece.type else correctPiece.type.lowercaseChar()
                         ScreenshotImporter.getTemplateMatcher()?.reportCorrection(style, crop, pieceChar)
+                        crop.recycle()
                         corrections++
                     }
                 }

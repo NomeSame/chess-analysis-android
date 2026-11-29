@@ -3,18 +3,18 @@ package com.example.chessanalysis.data
 import android.content.Context
 import android.util.Log
 import com.example.chessanalysis.R
+import com.example.chessanalysis.engine.PuzzleSampler
 import com.example.chessanalysis.engine.PuzzleSession
 import com.example.chessanalysis.ui.ChessBoardView
-import com.github.luben.zstd.ZstdInputStream
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
-import java.io.FilterInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URL
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
 
 data class Puzzle(
     val id: String,
@@ -55,53 +55,29 @@ class PuzzleManager(private val context: Context) {
     companion object {
         const val SEED_ASSET = "puzzles/lichess_seed.csv"
         const val DOWNLOAD_URL = "https://database.lichess.org/lichess_db_puzzle.csv.zst"
+        const val DOWNLOAD_FILE = "puzzles/downloaded.csv"
         const val PROGRESS_FILE = "puzzles_progress.json"
+        /** Candidates kept for one session; far more than one sitting plays. */
+        const val SESSION_LIMIT = 2000
         private const val TAG = "Puzzle"
+        private const val CHECK_EVERY_PUZZLES = 128
     }
 
+    private val downloadedFile: File get() = File(context.filesDir, DOWNLOAD_FILE)
+
+    /** For small CSV sources (the bundled seed): the whole result is held in memory. */
     fun parseCsv(inputStream: InputStream): List<Puzzle> {
         val result = mutableListOf<Puzzle>()
         try {
             val reader = BufferedReader(InputStreamReader(inputStream))
             reader.readLine()
-            var line: String?
-            while (reader.readLine().also { line = it } != null) {
-                val l = line ?: continue
-                try {
-                    val parts = parseCsvLine(l)
-                    if (parts.size < 9) continue
-                    val id = parts[0]
-                    val fen = parts[1]
-                    val moves = parts[2].split(" ").filter { it.isNotBlank() }
-                    val rating = parts[3].toIntOrNull() ?: continue
-                    val themes = parts[7].split(" ").filter { it.isNotBlank() }
-                    val openingTags = if (parts.size > 9) parts[9] else ""
-                    result.add(Puzzle(id, fen, moves, rating, themes, openingTags))
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to parse CSV line: $l", e)
-                }
+            while (true) {
+                val line = reader.readLine() ?: break
+                PuzzleCsv.parseLine(line)?.let(result::add)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse CSV stream", e)
         }
-        return result
-    }
-
-    private fun parseCsvLine(line: String): List<String> {
-        val result = mutableListOf<String>()
-        val current = StringBuilder()
-        var inQuotes = false
-        for (c in line) {
-            when {
-                c == '"' -> inQuotes = !inQuotes
-                c == ',' && !inQuotes -> {
-                    result.add(current.toString())
-                    current.clear()
-                }
-                else -> current.append(c)
-            }
-        }
-        result.add(current.toString())
         return result
     }
 
@@ -115,111 +91,98 @@ class PuzzleManager(private val context: Context) {
         return emptyList()
     }
 
-    /**
-     * Counts bytes pulled from the wrapped stream so download progress can be reported against
-     * the (compressed) Content-Length while we read the *decompressed* bytes off the zstd stream.
-     */
-    private class CountingInputStream(stream: InputStream) : FilterInputStream(stream) {
-        @Volatile var bytesRead = 0L
-            private set
-        override fun read(): Int = super.read().also { if (it != -1) bytesRead++ }
-        override fun read(b: ByteArray, off: Int, len: Int): Int =
-            super.read(b, off, len).also { if (it != -1) bytesRead += it }
-    }
-
-    /**
-     * Downloads the Lichess puzzle DB. The source is Zstandard-compressed (`.csv.zst`); we
-     * decompress on the fly so [targetFile] holds plain CSV that [parseCsv] can read (PZ-bug1).
-     * Returns true only when a non-empty CSV was written; on any failure the partial file is
-     * removed so [loadDownloadedPuzzles] reports a clean 0 instead of binary garbage.
-     */
+    /** Replaces the downloaded puzzle file only on success, see [PuzzleDownloader]. Blocking. */
     fun downloadPuzzles(
         url: String = DOWNLOAD_URL,
-        targetFile: File = File(context.filesDir, "puzzles/downloaded.csv"),
-        onProgress: (percent: Int) -> Unit = {}
-    ): Boolean {
-        var connection: HttpURLConnection? = null
-        try {
-            targetFile.parentFile?.mkdirs()
-            connection = URL(url).openConnection() as HttpURLConnection
-            connection.connectTimeout = 15000
-            connection.readTimeout = 30000
-            connection.connect()
-            val total = connection.contentLengthLong
-            val counting = CountingInputStream(connection.inputStream)
-            val zstd = if (url.endsWith(".zst")) ZstdInputStream(counting) else counting
-            val outputStream = targetFile.outputStream()
-            val buffer = ByteArray(8192)
-            var bytesRead: Int
-            var wrote = 0L
-            zstd.use { input ->
-                outputStream.use { output ->
-                    while (input.read(buffer).also { bytesRead = it } != -1) {
-                        output.write(buffer, 0, bytesRead)
-                        wrote += bytesRead
-                        if (total > 0) {
-                            onProgress(((counting.bytesRead * 100) / total).toInt().coerceIn(0, 100))
-                        }
-                    }
-                }
-            }
-            connection.disconnect()
-            onProgress(100)
-            if (wrote == 0L) {
-                targetFile.delete()
-                return false
-            }
-            return true
-        } catch (e: Exception) {
-            Log.e(TAG, "Download failed", e)
-            targetFile.delete()
-            connection?.disconnect()
-            return false
-        }
-    }
+        onProgress: (percent: Int) -> Unit = {},
+        isCancelled: () -> Boolean = { false },
+        onIndexProgress: (percent: Int) -> Unit = {}
+    ): PuzzleDownloader.Result =
+        PuzzleDownloader(downloadedFile).download(url, onProgress, isCancelled, onIndexProgress)
 
-    fun loadDownloadedPuzzles(): List<Puzzle> {
-        val file = File(context.filesDir, "puzzles/downloaded.csv")
-        return if (file.exists()) {
-            try {
-                parseCsv(file.inputStream())
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to load downloaded puzzles", e)
-                emptyList()
-            }
-        } else emptyList()
-    }
-
-    fun allAvailablePuzzles(): List<Puzzle> =
-        (loadSeedPuzzles() + loadDownloadedPuzzles()).filter(PuzzleSession::isPlayable)
-
-    fun filterPuzzles(
-        puzzles: List<Puzzle>,
+    /**
+     * Playable puzzles from the seed and the download that match rating and themes, at most [limit]
+     * (chosen by [PuzzleSampler]). Of the download only its [PuzzleIndex] and the chosen lines are
+     * read. Blocking; call off the main thread.
+     *
+     * @param onProgress only reports while a missing index has to be built first (once per file)
+     * @throws CancellationException as soon as [isCancelled] returns true
+     */
+    fun selectPuzzles(
         eloMin: Int = 600,
         eloMax: Int = 3600,
         enabledThemeGroups: Set<PuzzleThemeGroup> = PuzzleThemeGroup.entries.toSet(),
-        maxMb: Int = 10
+        limit: Int = SESSION_LIMIT,
+        onProgress: (percent: Int) -> Unit = {},
+        isCancelled: () -> Boolean = { false },
+        random: Random = Random.Default
     ): List<Puzzle> {
-        val groupThemes = enabledThemeGroups.flatMap { it.themes }.toSet()
-        val filtered = puzzles.filter { p ->
-            p.rating in eloMin..eloMax && p.themes.any { it in groupThemes }
-        }
-        val maxPuzzles = maxMb * 50_000
-        if (filtered.size <= maxPuzzles) return filtered.shuffled()
+        fun checkCancelled() { if (isCancelled()) throw CancellationException("Puzzle selection cancelled") }
+        val ratings = eloMin..eloMax
+        val enabled = enabledThemeGroups.fold(0) { mask, group -> mask or (1 shl group.ordinal) }
+        val groups = PuzzleThemeGroup.entries.size
+        // A puzzle's stratum is its rating band and its first enabled theme group.
+        fun stratum(rating: Int, matching: Int) = (rating / 100) * groups + Integer.numberOfTrailingZeros(matching)
+        val strata = (PuzzleIndex.MAX_RATING / 100 + 1) * groups
 
-        val buckets = mutableMapOf<Pair<Int, String>, MutableList<Puzzle>>()
-        for (p in filtered) {
-            val band = (p.rating / 100) * 100
-            for (group in enabledThemeGroups) {
-                if (p.themes.any { it in group.themes }) {
-                    buckets.getOrPut(band to group.name) { mutableListOf() }.add(p)
-                    break
+        checkCancelled()
+        val seed = loadSeedPuzzles().filter(PuzzleSession::isPlayable)
+        val download = openDownload(onProgress, isCancelled)
+        try {
+            // References: negative = index into the seed, otherwise a byte offset in the download.
+            val picks = PuzzleSampler(limit, strata, random).select { visitor ->
+                seed.forEachIndexed { index, puzzle ->
+                    val matching = PuzzleIndex.groupMask(puzzle.themes) and enabled
+                    if (matching != 0 && puzzle.rating in ratings && puzzle.rating <= PuzzleIndex.MAX_RATING) {
+                        visitor.visit(stratum(puzzle.rating, matching), -(index + 1L))
+                    }
+                }
+                download?.forEach(::checkCancelled) { rating, mask, offset ->
+                    val matching = mask and enabled
+                    if (matching != 0 && rating in ratings) visitor.visit(stratum(rating, matching), offset)
                 }
             }
+            val result = ArrayList<Puzzle>(picks.size)
+            picks.sort()   // seed first, then the download front to back
+            for ((n, ref) in picks.withIndex()) {
+                if (n % CHECK_EVERY_PUZZLES == 0) checkCancelled()
+                if (ref < 0) result.add(seed[(-ref - 1).toInt()])
+                else PuzzleCsv.parseLine(download!!.line(ref))?.takeIf(PuzzleSession::isPlayable)?.let(result::add)
+            }
+            checkCancelled()
+            // The seed is part of the Lichess database, so a download repeats it.
+            return result.distinctBy { it.id }.shuffled(random)
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to read downloaded puzzles", e)   // the seed stays usable
+            return seed.filter { it.rating in ratings && PuzzleIndex.groupMask(it.themes) and enabled != 0 }
+                .shuffled(random).take(limit)
+        } finally {
+            download?.close()
         }
-        val maxPerBucket = (maxPuzzles / buckets.size).coerceAtLeast(1)
-        val sampled = buckets.values.flatMap { it.shuffled().take(maxPerBucket) }
-        return sampled.shuffled()
+    }
+
+    /**
+     * The download with its index, building the index first if it is missing or outdated (files from
+     * earlier app versions). Null without a usable download.
+     */
+    private fun openDownload(onProgress: (Int) -> Unit, isCancelled: () -> Boolean): PuzzleIndex.Snapshot? {
+        val file = downloadedFile
+        try {
+            synchronized(PuzzleIndex.lock) { AtomicTextFile.recover(file) }
+            if (!file.exists()) return null
+            PuzzleIndex.open(file, isCancelled)?.let { return it }
+            if (!PuzzleIndex.rebuild(file, onProgress, isCancelled)) {
+                throw CancellationException("Puzzle selection cancelled")
+            }
+            return PuzzleIndex.open(file, isCancelled)
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to open downloaded puzzles", e)
+        } catch (e: CancellationException) {
+            throw e   // a subclass of IllegalStateException: keep it apart from the next branch
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "Failed to recover downloaded puzzles", e)
+        }
+        return null
     }
 
     data class PuzzleProgress(
@@ -247,9 +210,9 @@ class PuzzleManager(private val context: Context) {
 
     fun loadProgress(): PuzzleProgress {
         val file = File(context.filesDir, PROGRESS_FILE)
-        if (!file.exists()) return PuzzleProgress(emptyMap(), emptyMap())
+        if (!file.exists() && !File(file.path + ".bak").exists()) return PuzzleProgress(emptyMap(), emptyMap())
         return try {
-            val json = JSONObject(file.readText())
+            val json = JSONObject(AtomicTextFile.read(file))
             val solved = mutableMapOf<String, Boolean>()
             val solvedObj = json.optJSONObject("solved")
             if (solvedObj != null) {
@@ -273,7 +236,7 @@ class PuzzleManager(private val context: Context) {
                 put("solved", JSONObject(progress.solved))
                 put("attempts", JSONObject(progress.attempts))
             }
-            File(context.filesDir, PROGRESS_FILE).writeText(json.toString())
+            AtomicTextFile.write(File(context.filesDir, PROGRESS_FILE), json.toString())
         } catch (e: Exception) {
             Log.e(TAG, "Failed to save progress", e)
         }

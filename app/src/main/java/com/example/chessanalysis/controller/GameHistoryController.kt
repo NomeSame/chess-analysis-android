@@ -84,6 +84,7 @@ class GameHistoryController(
     }
 
     fun loadGame(rec: GameRecord) {
+        activity.gamePlayController.resetClock()
         activity.puzzleController.onReviewClosed()
         activity.navigation.showBoard()
         chessBoard.setupMode = false

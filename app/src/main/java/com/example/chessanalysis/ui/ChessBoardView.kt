@@ -466,6 +466,7 @@ class ChessBoardView @JvmOverloads constructor(
     }
 
     fun setFen(fen: String) {
+        pendingProm = null
         val parts = fen.split(" ")
         val placement = parts[0]
         var row = 0; var col = 0
@@ -1371,6 +1372,14 @@ class ChessBoardView @JvmOverloads constructor(
         val bOff = boardOffsetY()
 
         when (event.action) {
+            MotionEvent.ACTION_CANCEL -> {
+                if (isDragging && dragFromBoard) board[dragFromRow][dragFromCol] = dragPiece
+                dragPiece = null
+                isDragging = false
+                clearSelection()
+                parent?.requestDisallowInterceptTouchEvent(false)
+                invalidate()
+            }
             MotionEvent.ACTION_DOWN -> {
                 // Check board first
                 val bCol = ((event.x) / sqSize).toInt().coerceIn(0, 7)

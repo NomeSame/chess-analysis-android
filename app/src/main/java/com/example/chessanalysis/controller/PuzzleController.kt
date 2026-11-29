@@ -6,10 +6,11 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.ViewModelProvider
 import com.example.chessanalysis.MainActivity
 import com.example.chessanalysis.R
 import com.example.chessanalysis.state.GameViewModel
+import com.example.chessanalysis.state.PuzzleDownloadViewModel
 import com.example.chessanalysis.data.Puzzle
 import com.example.chessanalysis.data.PuzzleManager
 import com.example.chessanalysis.data.PuzzleThemeGroup
@@ -21,8 +22,7 @@ import com.example.chessanalysis.engine.SanFormatter
 import com.example.chessanalysis.ui.ChessBoardView
 import com.google.android.material.slider.RangeSlider
 import com.google.android.material.snackbar.Snackbar
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 
 class PuzzleController(
     private val activity: MainActivity,
@@ -33,6 +33,7 @@ class PuzzleController(
     private val analyzer: LiveAnalyzer
 ) {
     private var puzzleManager: PuzzleManager? = null
+    private var loader: PuzzleLoadController? = null
     private var puzzleMode = false
     private var session: PuzzleSession? = null
     private var nextCandidate = 0
@@ -68,6 +69,8 @@ class PuzzleController(
 
     fun init() {
         puzzleManager = PuzzleManager(activity)
+        val downloads = ViewModelProvider(activity)[PuzzleDownloadViewModel::class.java]
+        loader = PuzzleLoadController(activity, downloads).also { it.observeDownload() }
         tvPuzzleRating = activity.findViewById(R.id.tvPuzzleRating)
         tvPuzzleSide = activity.findViewById(R.id.tvPuzzleSide)
         tvPuzzleTheme = activity.findViewById(R.id.tvPuzzleTheme)
@@ -197,10 +200,28 @@ class PuzzleController(
             .show()
     }
 
-    internal fun startPuzzle(eloMin: Int, eloMax: Int, enabledGroups: Set<PuzzleThemeGroup>) {
-        val pm = puzzleManager ?: return
-        val allPuzzles = pm.allAvailablePuzzles()
-        puzzleCandidates = pm.filterPuzzles(allPuzzles, eloMin, eloMax, enabledGroups)
+    /** Selects the candidates in the background (cancellable), then enters the first puzzle. */
+    internal fun startPuzzle(eloMin: Int, eloMax: Int, enabledGroups: Set<PuzzleThemeGroup>): Job? {
+        val pm = puzzleManager ?: return null
+        val boardFen = chessBoard.getFen()
+        val line = gameModel.effectiveLine().toList()
+        val viewIndex = gameModel.viewIndex
+        val modes = listOf(chessBoard.setupMode, gameModel.reviewMode, gameModel.analysisMode, gameModel.vsEngine)
+        return loader?.load({ onProgress, isCancelled ->
+            pm.selectPuzzles(eloMin, eloMax, enabledGroups, onProgress = onProgress, isCancelled = isCancelled)
+        }) { candidates ->
+            // A legal move (or a setup edit) need not close a review. Never take over a board
+            // the user changed while the background selection was running.
+            if (chessBoard.getFen() == boardFen && gameModel.effectiveLine() == line &&
+                gameModel.viewIndex == viewIndex &&
+                listOf(chessBoard.setupMode, gameModel.reviewMode, gameModel.analysisMode, gameModel.vsEngine) == modes) {
+                beginSession(candidates)
+            }
+        }
+    }
+
+    private fun beginSession(candidates: List<Puzzle>) {
+        puzzleCandidates = candidates
         if (puzzleCandidates.isEmpty()) {
             Snackbar.make(activity.findViewById(R.id.drawerLayout), R.string.puzzle_none_found, Snackbar.LENGTH_LONG).show()
             return
@@ -215,6 +236,7 @@ class PuzzleController(
     private fun takeNextPuzzle(): Puzzle = puzzleCandidates[nextCandidate++ % puzzleCandidates.size]
 
     internal fun enterPuzzleMode(puzzle: Puzzle) {
+        activity.gamePlayController.resetClock()
         if (chessBoard.setupMode) {
             chessBoard.setupMode = false
             activity.findViewById<Button>(R.id.btnSetupMode).text = activity.getString(R.string.setup_board)
@@ -298,6 +320,8 @@ class PuzzleController(
         for (v in puzzleViews()) v.visibility = View.GONE
         setPuzzleChrome(false)
     }
+
+    fun close() { cancelReply(); onReviewClosed() }
 
     fun exitPuzzleMode() {
         leavePuzzleViews()
@@ -454,8 +478,12 @@ class PuzzleController(
         advanceOrFinish()
     }
 
-    /** Called whenever the review closes or another game replaces it: the paused session is dropped. */
+    /**
+     * Called whenever the review closes or another game replaces it: the paused session is dropped,
+     * and so is a selection still loading (it must not take over the new board).
+     */
     fun onReviewClosed() {
+        loader?.cancelSelection()
         pausedForReview = false
         if (::btnPuzzleResume.isInitialized) btnPuzzleResume.visibility = View.GONE
     }
@@ -507,24 +535,7 @@ class PuzzleController(
         MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.puzzle_download_title)
             .setMessage(R.string.puzzle_download_msg)
-            .setPositiveButton(R.string.puzzle_download_start) { _, _ ->
-                val snack = Snackbar.make(activity.findViewById(R.id.drawerLayout), R.string.puzzle_loading, Snackbar.LENGTH_INDEFINITE)
-                snack.show()
-                activity.lifecycleScope.launch(Dispatchers.IO) {
-                    val ok = puzzleManager?.downloadPuzzles(onProgress = { pct ->
-                        activity.runOnUiThread { snack.setText(activity.getString(R.string.puzzle_downloading_fmt, pct)) }
-                    }) ?: false
-                    val count = if (ok) puzzleManager?.loadDownloadedPuzzles()?.size ?: 0 else 0
-                    activity.runOnUiThread {
-                        snack.dismiss()
-                        val msg = if (ok && count > 0)
-                            activity.getString(R.string.puzzle_download_done, count)
-                        else
-                            activity.getString(R.string.puzzle_download_failed)
-                        Snackbar.make(activity.findViewById(R.id.drawerLayout), msg, Snackbar.LENGTH_LONG).show()
-                    }
-                }
-            }
+            .setPositiveButton(R.string.puzzle_download_start) { _, _ -> loader?.startDownload() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }

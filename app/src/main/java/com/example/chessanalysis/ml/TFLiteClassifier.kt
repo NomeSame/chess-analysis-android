@@ -50,14 +50,12 @@ class TFLiteClassifier(context: Context) {
     }
 
     private fun loadModelFile(context: Context): MappedByteBuffer {
-        val afd = context.assets.openFd(MODEL_PATH)
-        val inputStream = FileInputStream(afd.fileDescriptor)
-        val fc = inputStream.channel
-        val startOffset = afd.startOffset
-        val declaredLength = afd.declaredLength
-        return fc.map(FileChannel.MapMode.READ_ONLY, startOffset, declaredLength)
+        return context.assets.openFd(MODEL_PATH).use { descriptor ->
+            FileInputStream(descriptor.fileDescriptor).use { input ->
+                input.channel.map(FileChannel.MapMode.READ_ONLY, descriptor.startOffset, descriptor.declaredLength)
+            }
+        }
     }
-
     private fun convertBitmapToByteBuffer(bitmap: Bitmap): ByteBuffer {
         val buffer = ByteBuffer.allocateDirect(4 * INPUT_SIZE * INPUT_SIZE * 3)
         buffer.order(ByteOrder.nativeOrder())

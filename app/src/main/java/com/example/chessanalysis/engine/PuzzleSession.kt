@@ -56,6 +56,7 @@ class PuzzleSession(val puzzle: Puzzle) {
         /** A playable puzzle has the opponent's move and at least one user move, ending with the user. */
         fun isPlayable(puzzle: Puzzle): Boolean =
             puzzle.solutionUci.size >= 2 && puzzle.solutionUci.size % 2 == 0 &&
-                puzzle.fen.substringBefore(' ').let { p -> p.count { it == 'K' } == 1 && p.count { it == 'k' } == 1 }
+                com.example.chessanalysis.model.FenValidation.isEngineSafe(puzzle.fen) &&
+                puzzle.solutionUci.all { Regex("[a-h][1-8][a-h][1-8][qrbn]?").matches(it) && it.take(2) != it.substring(2, 4) }
     }
 }

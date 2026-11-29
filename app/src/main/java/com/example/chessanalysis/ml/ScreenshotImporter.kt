@@ -28,9 +28,11 @@ object ScreenshotImporter {
 
     private val classToPiece = charArrayOf(' ', 'P', 'N', 'B', 'R', 'Q', 'K', 'p', 'n', 'b', 'r', 'q', 'k')
 
+    @Synchronized
     fun init(context: Context) {
-        templateMatcher = PieceTemplateMatcher(context)
-        tfliteClassifier = try { TFLiteClassifier(context) } catch (_: Exception) { null }
+        if (templateMatcher != null) return
+        templateMatcher = PieceTemplateMatcher(context.applicationContext)
+        tfliteClassifier = try { TFLiteClassifier(context.applicationContext) } catch (_: Exception) { null }
     }
 
     /**
@@ -64,6 +66,7 @@ object ScreenshotImporter {
 
     fun recognize(src: Bitmap): RecognitionResult? {
         val board = cropToBoard(src) ?: return null
+        try {
         val px = IntArray(WORK * WORK)
         board.getPixels(px, 0, WORK, 0, 0, WORK, WORK)
 
@@ -108,7 +111,7 @@ object ScreenshotImporter {
         } else {
             val tm = templateMatcher
             detectedStyle = tm?.let {
-                if (it.detectedStyle == null) it.detectStyle(cellData.map { it.norm })
+                it.detectStyle(cellData.map { it.norm })
                 it.detectedStyle
             }
             for (cd in cellData) {
@@ -125,7 +128,6 @@ object ScreenshotImporter {
             }
         }
 
-        if (board != src) board.recycle()
 
         // Q2a: perspective detection
         val (perspective, perspectiveConf) = detectPerspective(px, rows)
@@ -134,6 +136,9 @@ object ScreenshotImporter {
         // L4: validate and flag uncertainty
         val (fenStr, fenUncertain) = buildFenValidated(rows, if (pieces > 0) scoreSum / pieces else 0f)
         return RecognitionResult(fenStr, fenUncertain || perspectiveConf < 0.7f, perspectiveConf, detectedStyle, perspective)
+        } finally {
+            if (board !== src) board.recycle()
+        }
     }
 
     // ---- board location -------------------------------------------------------------------------
@@ -272,8 +277,8 @@ object ScreenshotImporter {
         val y = (bmp.height - side) / 2
         val cropped = Bitmap.createBitmap(bmp, x, y, side, side)
         val scaled = Bitmap.createScaledBitmap(cropped, size, size, true)
-        if (scaled != cropped) cropped.recycle()
-        return scaled
+        if (scaled != cropped && cropped != bmp) cropped.recycle()
+        return if (scaled === bmp) bmp.copy(Bitmap.Config.ARGB_8888, false) else scaled
     }
 
     /** A line is "border" if its colour barely varies (low per-channel range across samples). */

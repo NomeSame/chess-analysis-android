@@ -94,13 +94,46 @@ class DrawDetectorTest {
     }
 
     @Test
-    fun kingBishopBishopSameColorStillCountsAsSufficientByRules() {
-        // FIDE: KB+B (even same color) is not insufficient in the rulebook (no two-bishop clause here).
+    fun oppositeSquareColorBishopsCanMate() {
         val wk = ChessBoardView.Piece('K', true)
         val bk = ChessBoardView.Piece('K', false)
         val b1 = ChessBoardView.Piece('B', true)
         val b2 = ChessBoardView.Piece('B', true)
-        // 4 pieces -> pieces.size > 3 -> false
         assertFalse(DrawDetector.isInsufficientMaterial(board(60 to wk, 4 to bk, 40 to b1, 41 to b2)))
+    }
+
+    @Test
+    fun bishopsOnOnlyOneSquareColorCannotMateForEitherSide() {
+        val wk = ChessBoardView.Piece('K', true)
+        val bk = ChessBoardView.Piece('K', false)
+        for (sameSide in listOf(false, true)) {
+            assertTrue(DrawDetector.isInsufficientMaterial(board(
+                60 to wk, 4 to bk, 40 to ChessBoardView.Piece('B', true),
+                49 to ChessBoardView.Piece('B', sameSide)
+            )))
+        }
+    }
+
+    @Test
+    fun repetitionIgnoresEnPassantWhenNoLegalCaptureExists() {
+        val withEp = "4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1"
+        val withoutEp = "4k3/8/8/8/4P3/8/8/4K3 b - - 4 4"
+        val other = "3k4/8/8/8/4P3/8/8/4K3 w - - 1 2"
+        assertTrue(DrawDetector.isThreefoldRepetition(listOf(withEp, other, withoutEp, other, withoutEp)))
+    }
+
+    @Test
+    fun repetitionKeepsLegalEnPassantDistinctButIgnoresPinnedCapture() {
+        val legal = "4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1"
+        assertFalse(DrawDetector.isThreefoldRepetition(listOf(legal, legal.replace("e3", "-"), legal, legal.replace("e3", "-"))))
+        val pinned = "3k4/8/8/8/3pP3/8/8/3RK3 b - e3 0 1"
+        assertTrue(DrawDetector.isThreefoldRepetition(listOf(pinned, pinned.replace("e3", "-"), pinned, pinned.replace("e3", "-"))))
+    }
+
+    @Test
+    fun historicalRepetitionDoesNotDrawADifferentCurrentPosition() {
+        val repeated = "4k3/8/8/8/8/8/8/4K3 w - - 0 1"
+        val current = "3k4/8/8/8/8/8/8/4K3 w - - 0 1"
+        assertFalse(DrawDetector.isThreefoldRepetition(listOf(repeated, current, repeated, current, repeated, current.replace("3k4", "2k5"))))
     }
 }

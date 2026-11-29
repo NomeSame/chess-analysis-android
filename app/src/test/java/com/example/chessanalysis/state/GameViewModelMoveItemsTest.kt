@@ -49,4 +49,18 @@ class GameViewModelMoveItemsTest {
         assertEquals("1. e5", blackMove.displayText)
         assertEquals(MoveClass.GOOD, blackMove.moveClass)
     }
+    @Test
+    fun `custom start uses FEN move number and promotion destination`() {
+        val model = GameViewModel().apply {
+            positionHistory.clear()
+            positionHistory.addAll(listOf(
+                "4k3/8/8/8/8/8/p7/4K3 b - - 0 47",
+                "4k3/8/8/8/8/8/8/q3K3 w - - 0 48"
+            ))
+        }
+        val review = GameReviewer.GameReview(
+            listOf(MoveClass.BEST), listOf(0, -900), emptyMap(), emptyMap(), listOf("a2a1q", null)
+        )
+        assertEquals("47. a1", model.buildMoveItems(review)[1].displayText)
+    }
 }

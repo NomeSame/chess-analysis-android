@@ -13,10 +13,10 @@ import com.example.chessanalysis.data.SettingsRepository
 import com.example.chessanalysis.engine.EngineHolder
 import com.example.chessanalysis.engine.GameReviewer
 import com.example.chessanalysis.engine.LiveAnalyzer
+import com.example.chessanalysis.engine.PlyEvaluation
 import com.example.chessanalysis.engine.StockfishEngine
 import com.example.chessanalysis.ui.BestMoveArrow
 import com.example.chessanalysis.ui.ChessBoardView
-import com.example.chessanalysis.model.EvalInfo
 import com.example.chessanalysis.model.MoveClass
 import com.example.chessanalysis.state.GameViewModel
 import com.example.chessanalysis.ui.EvalChartView
@@ -41,60 +41,13 @@ class AnalysisReviewController(
 
     companion object {
         const val AUTO_PLAY_MS = 900L
-
-        fun isCheckmateFen(fen: String): Boolean {
-            val rows = fen.substringBefore(' ').split("/")
-            val board = arrayOfNulls<Char>(64)
-            for (r in 0 until 8) {
-                var c = 0
-                for (ch in rows.getOrElse(r) { "" }) {
-                    if (ch.isDigit()) c += ch - '0' else { if (c < 8) board[r * 8 + c] = ch; c++ }
-                }
-            }
-            val moverWhite = fen.split(" ").getOrNull(1) != "b"
-            val king = if (moverWhite) 'K' else 'k'
-            var kingSq = -1
-            for (s in 0 until 64) { if (board[s] == king) { kingSq = s; break } }
-            if (kingSq < 0) return false
-            val byEnemy = !moverWhite
-            fun p(r: Int, c: Int, t: Char, w: Boolean): Boolean {
-                if (r !in 0..7 || c !in 0..7) return false
-                val piece = board[r * 8 + c] ?: return false
-                return piece.uppercaseChar() == t && piece.isUpperCase() == w
-            }
-            val dir = if (moverWhite) -1 else 1
-            val kr = kingSq / 8; val kc = kingSq % 8
-            if (p(kr + dir, kc - 1, 'P', byEnemy) || p(kr + dir, kc + 1, 'P', byEnemy)) return true
-            for (dr in listOf(-2, -1, 1, 2)) for (dc in listOf(-2, -1, 1, 2)) {
-                if (abs(dr) == abs(dc)) continue
-                if (p(kr + dr, kc + dc, 'N', byEnemy)) return true
-            }
-            for ((dr, dc) in listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)) {
-                for (s in 1..7) { val r = kr + dr * s; val c = kc + dc * s
-                    if (r !in 0..7 || c !in 0..7) break
-                    val piece = board[r * 8 + c] ?: continue
-                    if ((piece.uppercaseChar() == 'R' || piece.uppercaseChar() == 'Q') && piece.isUpperCase() == byEnemy) return true
-                    break }
-            }
-            for ((dr, dc) in listOf(-1 to -1, -1 to 1, 1 to -1, 1 to 1)) {
-                for (s in 1..7) { val r = kr + dr * s; val c = kc + dc * s
-                    if (r !in 0..7 || c !in 0..7) break
-                    val piece = board[r * 8 + c] ?: continue
-                    if ((piece.uppercaseChar() == 'B' || piece.uppercaseChar() == 'Q') && piece.isUpperCase() == byEnemy) return true
-                    break }
-            }
-            for (dr in -1..1) for (dc in -1..1) {
-                if (dr == 0 && dc == 0) continue
-                if (p(kr + dr, kc + dc, 'K', byEnemy)) return true
-            }
-            return false
-        }
     }
 
     private val autoPlayHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var autoPlayRunnable: Runnable? = null
     private var moveListAdapter: MoveListAdapter? = null
     private var gameReviewRunning = false
+    @Volatile private var reviewGeneration = 0
 
     fun requestAnalysis() {
         if (!EngineHolder.ready || chessBoard.setupMode || activity.puzzleController.isActive) return
@@ -111,6 +64,7 @@ class AnalysisReviewController(
         if (!EngineHolder.ready) return
         val fens = gameModel.positionHistory.toList()
         if (fens.size < 2) return
+        val generation = ++reviewGeneration
         analyzer.idle()
         activity.findViewById<View>(R.id.llAnalysisProgress).visibility = View.VISIBLE
         activity.findViewById<android.widget.ProgressBar>(R.id.pbAnalysis).progress = 0
@@ -119,11 +73,13 @@ class AnalysisReviewController(
         analyzer.evaluatePositions(
             fens, depth = settingsRepo.analysisDepth, multiPv = 2,
             onProgress = { done, total -> activity.runOnUiThread {
+                if (generation != reviewGeneration || activity.isDestroyed) return@runOnUiThread
                 val pct = done * 100 / total.coerceAtLeast(1)
                 activity.findViewById<android.widget.ProgressBar>(R.id.pbAnalysis).setProgress(pct, true)
                 activity.findViewById<TextView>(R.id.tvAnalysisProgress).text = activity.getString(R.string.analyzing_fmt, done, total)
             } },
             onDone = { lines, timings ->
+                if (generation != reviewGeneration) return@evaluatePositions
                 lastPosTimings = timings
                 val review = try {
                     GameReviewer(lichessExplorer).review(fens, lines)
@@ -132,12 +88,19 @@ class AnalysisReviewController(
                     null
                 }
                 activity.runOnUiThread {
+                    if (generation != reviewGeneration || activity.isDestroyed) return@runOnUiThread
                     activity.findViewById<View>(R.id.llAnalysisProgress).visibility = View.GONE
                     if (review == null) {
                         gameReviewRunning = false
                         configureAnalysisAction(gameModel.analysisMode)
                         activity.findViewById<TextView>(R.id.tvStatus).text = activity.getString(R.string.ready)
-                        Snackbar.make(chessBoard, R.string.import_pgn_error, Snackbar.LENGTH_LONG).show()
+                        Snackbar.make(chessBoard, R.string.analysis_incomplete, Snackbar.LENGTH_LONG).show()
+                        requestAnalysis()   // live analysis was idled for the review
+                        return@runOnUiThread
+                    }
+                    if (fens != gameModel.positionHistory || activity.isDestroyed || activity.isFinishing) {
+                        gameReviewRunning = false
+                        configureAnalysisAction(gameModel.analysisMode)
                         return@runOnUiThread
                     }
                     lastReview = review
@@ -383,33 +346,21 @@ class AnalysisReviewController(
             depth = settingsRepo.analysisDepth,
             multiPv = 2
         ) { lines, _ ->
-            val before = lines.getOrNull(0).orEmpty()
-            val best = before.firstOrNull { it.rank == 1 }
-            val second = before.firstOrNull { it.rank == 2 }
-            val a1 = lines.getOrNull(1).orEmpty().firstOrNull { it.rank == 1 }
-            var playedCp = a1?.cp?.let { -it }
-            var playedMate = a1?.mate?.let { -it }
-            if (a1 == null) {
-                val check = isCheckmateFen(fenAfter)
-                if (check == true) { playedCp = null; playedMate = 0 }
-            }
-            val info = EvalInfo(
-                ply = 0, fenBefore = fenBefore,
-                bestMoveUci = best?.firstMove, bestCp = best?.cp, bestMate = best?.mate,
-                bestAlternative = best?.firstMove, bestAlternativeCp = best?.cp,
-                secondCp = second?.cp, secondMate = second?.mate,
-                playedMoveUci = GameReviewer.playedUci(fenBefore, fenAfter),
-                playedCp = playedCp, playedMate = playedMate
-            )
+            // Missing engine values: show no class at all instead of one derived from placeholders.
+            val info = PlyEvaluation.measure(
+                0, fenBefore, fenAfter, lines.getOrNull(0).orEmpty(), lines.getOrNull(1).orEmpty()
+            ) ?: return@evaluatePositions
             val cpLossForClass = if (info.bestMate == null && info.playedMate == null &&
                 info.bestCp != null && info.playedCp != null)
                 (info.bestCp - info.playedCp).coerceAtLeast(0) else null
             val combined = MoveClass.classify(info, cpLoss = cpLossForClass)
             val dest = gameModel.destSquare(fenBefore, fenAfter)
             activity.runOnUiThread {
+                if (activity.isDestroyed || activity.isFinishing ||
+                    !gameModel.matchesMoveResult(fenBefore, fenAfter, exploreIdx)) return@runOnUiThread
                 if (exploreIdx >= 0) {
                     if (exploreIdx < gameModel.explorationClass.size) gameModel.explorationClass[exploreIdx] = combined
-                    if (exploreIdx < gameModel.explorationBest.size) gameModel.explorationBest[exploreIdx] = best?.firstMove
+                    if (exploreIdx < gameModel.explorationBest.size) gameModel.explorationBest[exploreIdx] = info.bestMoveUci
                     if (gameModel.exploring && gameModel.viewIndex - gameModel.branchIndex - 1 == exploreIdx) {
                         chessBoard.moveBadge = combined; chessBoard.moveBadgeSquare = dest
                         updateBestMoveArrow()
@@ -546,6 +497,9 @@ class AnalysisReviewController(
 
     /** Removes review views after the game model already switched to another game. */
     fun hideReviewUi() {
+        cancelGameReview()
+        gameModel.reviewMode = false
+        gameModel.theoryMode = false
         activity.puzzleController.onReviewClosed()
         lastReview = null
         theoryController?.currentTheory = null
@@ -553,7 +507,15 @@ class AnalysisReviewController(
         exitAnalysisView()
     }
 
+    private fun cancelGameReview() {
+        reviewGeneration++
+        analyzer.cancelEvaluations()
+        gameReviewRunning = false
+        activity.findViewById<View>(R.id.llAnalysisProgress).visibility = View.GONE
+    }
+
     fun closeReview() {
+        cancelGameReview()
         chessBoard.openingText = null
         if (gameModel.analysisMode) {
             analyzer.idle()

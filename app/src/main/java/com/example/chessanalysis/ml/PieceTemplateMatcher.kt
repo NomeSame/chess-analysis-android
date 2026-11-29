@@ -420,7 +420,9 @@ class PieceTemplateMatcher(private val context: Context) {
             val obj = arr.getJSONObject(i)
             val maskArr = obj.getJSONArray("mask")
             val mask = IntArray(maskArr.length()) { maskArr.getInt(it) }.toList()
-            samples.add(CorrectionSample(mask, obj.getString("piece")[0]))
+            val piece = obj.getString("piece").singleOrNull() ?: continue
+            if (mask.size != MASK * MASK || mask.any { it !in 0..1 } || piece !in "PNBRQKpnbrqk") continue
+            samples.add(CorrectionSample(mask, piece))
         }
         return samples to (styleObj?.optInt("version", 1) ?: 1)
     }

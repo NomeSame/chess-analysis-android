@@ -13,6 +13,8 @@ import org.junit.runner.RunWith
 class EngineRestartDeviceTest {
     @Test fun engineCanRestartRepeatedlyInTheSameProcess() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        // Activity teardown is asynchronous; hand the process-wide JNI engine over only after it stops.
+        com.example.chessanalysis.engine.EngineHolder.awaitShutdown()
         val engine = StockfishEngine()
         repeat(3) { cycle ->
             try {

@@ -2,6 +2,9 @@ package com.example.chessanalysis.engine
 
 import android.util.Log
 import java.util.TreeMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Continuously analyzes the current position with MultiPV and streams live updates.
@@ -10,11 +13,13 @@ import java.util.TreeMap
  * threads safely.
  */
 class LiveAnalyzer(
-    private val engine: StockfishEngine,
+    private val engine: AnalysisEngine,
     private val multiPv: Int = 3,
     private val depth: Int = 22
 ) {
-    data class PvLine(val rank: Int, val cp: Int?, val mate: Int?, val firstMove: String?, val pv: List<String> = emptyList(), val reachedDepth: Int = 22) {
+    data class PvLine(val rank: Int, val cp: Int?, val mate: Int?, val firstMove: String?, val pv: List<String> = emptyList(), val reachedDepth: Int = 22, val exactScore: Boolean = true) {
+        val hasScore: Boolean get() = cp != null || mate != null
+
         /**
          * Stockfish may emit a newer score-only `info` line after a full PV line. Keep the newer
          * score/depth, but do not erase the move that identifies this MultiPV candidate.
@@ -26,10 +31,11 @@ class LiveAnalyzer(
                 this
             }
 
-        /** Use UCI's final bestmove as the authoritative rank-1 root move. */
+        /** A different final move cannot inherit a score measured for another root move. */
         fun withFinalBestMove(bestMove: String?): PvLine {
-            if (rank != 1 || bestMove.isNullOrBlank() || bestMove == "(none)") return this
-            return if (firstMove == bestMove) this else copy(firstMove = bestMove, pv = listOf(bestMove))
+            if (rank != 1) return this
+            return if (firstMove != null && firstMove == bestMove) this
+                else copy(cp = null, mate = null, firstMove = null, pv = emptyList())
         }
     }
     data class PosTiming(val plyIndex: Int, val requestedDepth: Int, val reachedDepth: Int, val elapsedMs: Long, val nodes: Long, val nps: Long)
@@ -45,8 +51,9 @@ class LiveAnalyzer(
     @Volatile private var running = false
     @Volatile private var forceRestart = false
     @Volatile private var idleRequested = false
-    @Volatile private var moveReq: MoveReq? = null
-    @Volatile private var reviewReq: ReviewReq? = null
+    private val moveReq = AtomicReference<MoveReq?>()
+    private val reviewRequests = ConcurrentLinkedQueue<ReviewReq>()
+    private val reviewEpoch = AtomicInteger()
     @Volatile var lastPosTimings: List<PosTiming>? = null
     @Volatile private var worker: Thread? = null
 
@@ -55,7 +62,7 @@ class LiveAnalyzer(
     )
 
     private class ReviewReq(
-        val fens: List<String>, val depth: Int, val multiPv: Int,
+        val epoch: Int, val fens: List<String>, val depth: Int, val multiPv: Int,
         val onProgress: (Int, Int) -> Unit, val onDone: (List<List<PvLine>>, List<PosTiming>) -> Unit
     )
 
@@ -70,7 +77,13 @@ class LiveAnalyzer(
         onProgress: (Int, Int) -> Unit = { _, _ -> }, onDone: (List<List<PvLine>>, List<PosTiming>) -> Unit
     ) {
         start()
-        reviewReq = ReviewReq(fens, depth, multiPv, onProgress, onDone)
+        reviewRequests.add(ReviewReq(reviewEpoch.get(), fens.toList(), depth, multiPv, onProgress, onDone))
+    }
+
+    /** Invalidates queued/in-flight batches; cancellation is executed by the engine worker. */
+    fun cancelEvaluations() {
+        reviewEpoch.incrementAndGet()
+        reviewRequests.clear()
     }
 
     /**
@@ -80,7 +93,7 @@ class LiveAnalyzer(
      */
     fun requestMove(fen: String, elo: Int, restoreElo: Int, onResult: (String?) -> Unit) {
         start()
-        moveReq = MoveReq(fen, elo, restoreElo, onResult)
+        moveReq.set(MoveReq(fen, elo, restoreElo, onResult))
     }
 
     /** Invoked on the worker thread with the analyzed FEN + its current rank-sorted lines. */
@@ -127,8 +140,11 @@ class LiveAnalyzer(
         idleRequested = true
     }
 
+    @Synchronized
     fun stop() {
         running = false
+        moveReq.set(null)
+        cancelEvaluations()
         targetFen = null
         idleRequested = true
         val stopping = worker
@@ -136,6 +152,9 @@ class LiveAnalyzer(
         stopping?.join(800)
         if (stopping?.isAlive != true && worker === stopping) worker = null
     }
+
+    /** Off-main lifecycle barrier: no old queue consumer may survive into the next native session. */
+    internal fun awaitStopped() { worker?.join() }
 
     private fun loop() {
         var analyzing: String? = null
@@ -153,16 +172,15 @@ class LiveAnalyzer(
                 analyzing = null
                 lines.clear()
             }
-            val rv = reviewReq
+            val rv = reviewRequests.poll()
             if (rv != null) {
-                reviewReq = null
                 if (searching) { engine.stop(); drainUntilBestmove(); searching = false }
                 engine.setElo(StockfishEngine.MAX_ELO, applyImmediately = true)
                 engine.setMultiPv(rv.multiPv)
                 val out = ArrayList<List<PvLine>>(rv.fens.size)
                 val timings = ArrayList<PosTiming>(rv.fens.size)
                 for ((idx, fen) in rv.fens.withIndex()) {
-                    if (!running) break
+                    if (!running || rv.epoch != reviewEpoch.get()) break
                     val startTime = System.nanoTime()
                     var reachedDepth = 0
                     var nodes = 0L
@@ -176,20 +194,25 @@ class LiveAnalyzer(
                     // made a nominal depth-16 review fluctuate around depths 11-14.
                     engine.startSearch(rv.depth)
                     val bl = TreeMap<Int, PvLine>()
-                    while (running) {
+                    while (running && rv.epoch == reviewEpoch.get()) {
                         val resp = engine.getResponse()
                         if (resp.isBlank()) { try { Thread.sleep(2) } catch (_: InterruptedException) {}; continue }
                         when {
                             resp.startsWith("info") && resp.contains(" multipv ") -> {
                                 val pl = parseInfo(resp)
-                                if (pl != null) {
-                                    bl[pl.rank] = pl.preservingPvFrom(bl[pl.rank])
+                                // A line without a score is no measurement and must not replace one.
+                                if (pl != null && pl.hasScore && pl.exactScore && pl.firstMove != null) {
+                                    bl[pl.rank] = pl
                                     if (pl.reachedDepth > reachedDepth) reachedDepth = pl.reachedDepth
                                 }
                             }
                             resp.startsWith("bestmove") -> {
                                 val finalMove = resp.removePrefix("bestmove").trim().substringBefore(' ')
                                 bl[1]?.let { bl[1] = it.withFinalBestMove(finalMove) }
+                                // Only completed, exact searches at the requested depth are review
+                                // measurements. A stop/bound/score-only update cannot certify them.
+                                bl.entries.removeAll { !it.value.hasScore || it.value.reachedDepth < rv.depth }
+                                if (bl[1] == null) bl.clear()
                                 break
                             }
                         }
@@ -201,6 +224,11 @@ class LiveAnalyzer(
                             }
                         }
                     }
+                    if (rv.epoch != reviewEpoch.get()) {
+                        engine.stop()
+                        drainUntilBestmove()
+                        break
+                    }
                     val elapsedMs = (System.nanoTime() - startTime) / 1_000_000
                     timings.add(PosTiming(idx, rv.depth, reachedDepth, elapsedMs, nodes, nps))
                     out.add(bl.values.toList())
@@ -210,12 +238,11 @@ class LiveAnalyzer(
                 engine.setMultiPv(multiPv)
                 analyzing = null
                 lines.clear()
-                rv.onDone(out, timings)
+                if (running && rv.epoch == reviewEpoch.get()) rv.onDone(out, timings)
                 continue
             }
-            val mv = moveReq
+            val mv = moveReq.getAndSet(null)
             if (mv != null) {
-                moveReq = null
                 if (searching) { engine.stop(); drainUntilBestmove(); searching = false }
                 val best = if (mv.elo >= WEAK_ELO_MAX) {
                     // Stockfish's native strength limit (untouched for >= WEAK_ELO_MAX).
@@ -231,7 +258,7 @@ class LiveAnalyzer(
                 engine.setMultiPv(multiPv)
                 analyzing = null
                 lines.clear()
-                mv.onResult(if (best.isNullOrBlank() || best == "(none)") null else best)
+                if (running) mv.onResult(if (best.isNullOrBlank() || best == "(none)") null else best)
                 continue
             }
             val want = targetFen
@@ -250,7 +277,7 @@ class LiveAnalyzer(
                 if (resp.isBlank()) break
                 when {
                     resp.startsWith("info") && resp.contains(" multipv ") ->
-                        parseLiveInfo(resp)?.let {
+                        parseInfo(resp)?.let {
                             lines[it.rank] = it.preservingPvFrom(lines[it.rank])
                             changed = true
                         }
@@ -286,7 +313,7 @@ class LiveAnalyzer(
             val resp = engine.getResponse()
             if (resp.isBlank()) { try { Thread.sleep(5) } catch (_: InterruptedException) {}; continue }
             if (resp.startsWith("bestmove")) break
-            if (resp.startsWith("info") && resp.contains(" multipv ")) parseLiveInfo(resp)?.let {
+            if (resp.startsWith("info") && resp.contains(" multipv ")) parseInfo(resp)?.let {
                 cand[it.rank] = it.preservingPvFrom(cand[it.rank])
             }
         }
@@ -314,29 +341,21 @@ class LiveAnalyzer(
         }
     }
 
-    /**
-     * The JNI wrapper delivers every engine line including its trailing newline, so the last PV
-     * token reads e.g. "d8h4\n" and [parseInfo] drops it. For a mate-in-1 the PV has exactly one
-     * move, which left the eval bars and the hint without a move. Live analysis and the opponent's
-     * move choice therefore parse the trimmed line.
-     *
-     * The game review deliberately keeps using the raw [parseInfo]: its PVs feed the sacrifice
-     * detection, and changing them would shift move classes without the corpus measurement that
-     * MOVE_CLASSIFICATION_CALIBRATION.md requires.
-     */
-    private fun parseLiveInfo(line: String): PvLine? = parseInfo(line.trimEnd())
-
     private fun parseInfo(line: String): PvLine? {
-        val t = line.split(" ")
+        // The JNI wrapper delivers every engine line including its newline; untrimmed, the last PV
+        // move would not look like a move and a mate-in-1 would have none at all.
+        val t = line.trimEnd().split(" ")
         var rank = -1
         var cp: Int? = null
         var mate: Int? = null
-        var depth = 22
+        var depth = 0
+        var exactScore = true
         var i = 0
         while (i < t.size) {
             when (t[i]) {
                 "depth" -> depth = t.getOrNull(i + 1)?.toIntOrNull() ?: depth
                 "multipv" -> rank = t.getOrNull(i + 1)?.toIntOrNull() ?: -1
+                "lowerbound", "upperbound" -> exactScore = false
                 "score" -> when (t.getOrNull(i + 1)) {
                     "cp" -> cp = t.getOrNull(i + 2)?.toIntOrNull()
                     "mate" -> mate = t.getOrNull(i + 2)?.toIntOrNull()
@@ -349,11 +368,11 @@ class LiveAnalyzer(
                         moves.add(t[j])
                         j++
                     }
-                    return PvLine(rank, cp, mate, moves.firstOrNull(), moves, depth)
+                    return PvLine(rank, cp, mate, moves.firstOrNull(), moves, depth, exactScore)
                 }
             }
             i++
         }
-        return if (rank >= 1) PvLine(rank, cp, mate, null, emptyList(), depth) else null
+        return if (rank >= 1) PvLine(rank, cp, mate, null, emptyList(), depth, exactScore) else null
     }
 }

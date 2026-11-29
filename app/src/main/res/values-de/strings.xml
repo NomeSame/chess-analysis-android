@@ -85,6 +85,7 @@
     <string name="import_pgn_failed_fmt">Zug %1$d \"%2$s\" nicht lesbar — Import abgebrochen.</string>
     <string name="import_pgn_ok_fmt">%1$d Züge importiert.</string>
     <string name="import_pgn_error">PGN konnte nicht importiert werden.</string>
+    <string name="analysis_incomplete">Analyse unvollständig: Engine-Werte fehlen. Bitte erneut analysieren.</string>
     <string name="import_fen_ok">Stellung importiert.</string>
     <string name="import_read_error">Datei konnte nicht gelesen werden.</string>
     <string name="share_target_label">Partie analysieren</string>
@@ -241,6 +242,10 @@
     <string name="puzzle_downloading_fmt">Lade Rätsel… %1$d%%</string>
     <string name="puzzle_download_done">%1$d Rätsel heruntergeladen.</string>
     <string name="puzzle_download_failed">Rätsel-Download fehlgeschlagen. Verbindung prüfen und erneut versuchen.</string>
+    <string name="puzzle_download_cancelled">Rätsel-Download abgebrochen.</string>
+    <string name="puzzle_preparing_fmt">Rätsel werden vorbereitet… %1$d%%</string>
+    <string name="puzzle_load_failed">Rätsel konnten nicht geladen werden.</string>
+    <string name="percent_fmt">%1$d %%</string>
     <string name="puzzle_back">← Zurück zu Rätseln</string>
     <string name="puzzle_theme_mate_basic">Matts</string>
     <string name="puzzle_theme_mate_in_n">Matt in N</string>

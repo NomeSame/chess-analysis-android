@@ -266,7 +266,9 @@ enum class MoveClass(val symbol: String, val color: Int, val label: String) {
                 independentCpLoss != null && independentCpLoss <= thresholds.equivalentBestMaxCpGap &&
                 drop <= thresholds.exactBestSearchNoiseWinPctDrop
             if (tiedExactDevelopment || stableDevelopmentAlternative) return BEST
-            val equivalentEqualTrade = bestWin - secondWin <= thresholds.equivalentBestWinPctGap &&
+            // Without a second line (e.g. a forced move) there is no alternative to tie with.
+            val equivalentEqualTrade = hasSecondScore &&
+                bestWin - secondWin <= thresholds.equivalentBestWinPctGap &&
                 isEvenTradeCapture(e)
             // A quiet rank-1 queen attack is forcing, not an interchangeable quiet move.
             // Retain Best only inside the independent-search noise budget; captures and

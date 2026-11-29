@@ -86,6 +86,7 @@
     <string name="import_pgn_failed_fmt">Move %1$d \"%2$s\" couldn\'t be read — import stopped.</string>
     <string name="import_pgn_ok_fmt">Imported %1$d moves.</string>
     <string name="import_pgn_error">Couldn\'t import that PGN.</string>
+    <string name="analysis_incomplete">Analysis incomplete: engine values are missing. Please analyze again.</string>
     <string name="import_fen_ok">Position imported.</string>
     <string name="import_read_error">Couldn\'t read that file.</string>
     <string name="share_target_label">Analyze game</string>
@@ -243,6 +244,10 @@
     <string name="puzzle_downloading_fmt">Downloading puzzles… %1$d%%</string>
     <string name="puzzle_download_done">%1$d puzzles downloaded.</string>
     <string name="puzzle_download_failed">Puzzle download failed. Check your connection and try again.</string>
+    <string name="puzzle_download_cancelled">Puzzle download cancelled.</string>
+    <string name="puzzle_preparing_fmt">Preparing puzzles… %1$d%%</string>
+    <string name="puzzle_load_failed">Could not load puzzles.</string>
+    <string name="percent_fmt">%1$d %%</string>
     <string name="puzzle_back">← Back to puzzles</string>
     <string name="puzzle_theme_mate_basic">Mates</string>
     <string name="puzzle_theme_mate_in_n">Mate in N</string>

@@ -15,6 +15,7 @@ data class MoveItem(
 )
 
 class GameViewModel : ViewModel() {
+    val clock = com.example.chessanalysis.engine.GameClock { android.os.SystemClock.elapsedRealtime() }
     var currentFen = GamePlayController.START_FEN
     var analyzedFen: String? = null
     val positionHistory = mutableListOf(GamePlayController.START_FEN)
@@ -61,6 +62,7 @@ class GameViewModel : ViewModel() {
     }
 
     fun resetHistory(fen: String) {
+        clock.reset()
         positionHistory.clear()
         positionHistory.add(fen)
         moveFromHistory.clear()
@@ -94,6 +96,7 @@ class GameViewModel : ViewModel() {
     ).validate().immutableCopy()
 
     fun restoreLiveSnapshot(snapshot: LiveGameSnapshot) {
+        clock.reset()
         val safe = snapshot.validate().immutableCopy()
         positionHistory.clear(); positionHistory.addAll(safe.fens)
         moveFromHistory.clear(); moveFromHistory.addAll(safe.moveFrom)
@@ -143,14 +146,23 @@ class GameViewModel : ViewModel() {
         val items = mutableListOf<MoveItem>()
         items.add(MoveItem(0, "Start", positionHistory.size <= 1))
         for (i in 1 until positionHistory.size) {
-            val moveNum = (i + 1) / 2
+            val moveNum = positionHistory[i - 1].split(" ").getOrNull(5)?.toIntOrNull() ?: (i + 1) / 2
             val cls = review.perPly.getOrNull(i - 1)
-            val dest = GameReviewer.playedUci(positionHistory[i - 1], positionHistory[i])?.takeLast(2) ?: "?"
+            val dest = GameReviewer.playedUci(positionHistory[i - 1], positionHistory[i])?.substring(2, 4) ?: "?"
             items.add(MoveItem(i, "$moveNum. $dest", i == positionHistory.lastIndex, cls))
         }
         return items
     }
 
+    /** Only the transition that was actually evaluated may receive an asynchronous badge. */
+    fun matchesMoveResult(before: String, after: String, exploreIndex: Int): Boolean {
+        val line = if (exploreIndex >= 0) {
+            if (!exploring) return false
+            effectiveLine()
+        } else positionHistory
+        val afterIndex = if (exploreIndex >= 0) branchIndex + exploreIndex + 1 else line.lastIndex
+        return line.getOrNull(afterIndex - 1) == before && line.getOrNull(afterIndex) == after
+    }
     fun arrowData(lastReview: GameReviewer.GameReview?): Triple<String, String, MoveClass>? = when {
         exploring -> {
             val idx = viewIndex - branchIndex - 1

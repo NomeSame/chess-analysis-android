@@ -1,7 +1,6 @@
 package com.example.chessanalysis.engine
 
 import com.example.chessanalysis.data.LichessExplorer
-import com.example.chessanalysis.model.EvalInfo
 import com.example.chessanalysis.model.MoveClass
 import com.example.chessanalysis.model.OpeningBook
 import com.example.chessanalysis.model.TacticKind
@@ -54,9 +53,22 @@ class GameReviewer(private val explorer: LichessExplorer? = null) {
     /**
      * @param fens  position FENs, index 0 = start, last = final position (size n+1 for n plies)
      * @param lines per-position rank-sorted MultiPV lines (same length as [fens])
+     * @throws IncompleteReviewException when an engine value needed for any position is missing
      */
     fun review(fens: List<String>, lines: List<List<LiveAnalyzer.PvLine>>): GameReview {
-        val n = minOf(fens.size, lines.size)
+        val n = fens.size
+        // Check the whole game before classifying: one invented value would distort counts,
+        // accuracy and chart, and the result would be saved as if it had been measured.
+        val scores = fens.mapIndexed { i, fen -> PlyEvaluation.positionScore(fen, lines.getOrNull(i).orEmpty()) }
+        val measured = (0 until n - 1).map { i ->
+            PlyEvaluation.measure(i, fens[i], fens[i + 1], lines.getOrNull(i).orEmpty(), lines.getOrNull(i + 1).orEmpty())
+        }
+        // A ply that failed only because the next position is unmeasured is reported once, there.
+        val missing = (0 until n).filter {
+            scores[it] == null || (it < n - 1 && measured[it] == null && scores[it + 1] != null)
+        }
+        if (missing.isNotEmpty()) throw IncompleteReviewException(missing)
+
         val perPly = ArrayList<MoveClass>()
         val cpLosses = ArrayList<Int>()
         val evalWhitePov = ArrayList<Int>(n)
@@ -64,14 +76,13 @@ class GameReviewer(private val explorer: LichessExplorer? = null) {
         val accSum = hashMapOf(true to 0.0, false to 0.0)
         val accCnt = hashMapOf(true to 0, false to 0)
 
-        // White-POV eval curve (carry the last known value across terminal/empty positions).
+        // White-POV eval curve; finished positions carry the score the rules give them.
         val bestMovePerPos = ArrayList<String?>(n)
         val bestPvPerPos = ArrayList<List<String>>(n)
-        var lastWhite = 0
         for (i in 0 until n) {
-            val top = lines[i].firstOrNull { it.rank == 1 }
-            lastWhite = top?.let { whitePov(fens[i], it.cp, it.mate) } ?: lastWhite
-            evalWhitePov.add(lastWhite)
+            val top = lines.getOrNull(i)?.firstOrNull { it.rank == 1 }
+            val score = scores[i]!!
+            evalWhitePov.add(whitePov(fens[i], score.cp, score.mate))
             bestMovePerPos.add(top?.firstMove)
             bestPvPerPos.add(top?.pv ?: emptyList())
         }
@@ -88,44 +99,20 @@ class GameReviewer(private val explorer: LichessExplorer? = null) {
 
         for (i in 0 until n - 1) {
             val before = lines[i]
-            val best = before.firstOrNull { it.rank == 1 }
-            val second = before.firstOrNull { it.rank == 2 }
             val moverWhite = whiteToMove(fens[i])
-
-            // Eval after the played move = next position's best, negated to the mover's POV.
-            val after = lines[i + 1].firstOrNull { it.rank == 1 }
-            val playedCp: Int?
-            val playedMate: Int?
-            if (after == null) {                       // terminal (mate/stalemate) → detect which
-                val mateCheck = isCheckmateFen(fens[i + 1])
-                if (mateCheck == true) {               // checkmate delivered
-                    playedCp = null; playedMate = 0
-                } else if (mateCheck == false) {       // stalemate
-                    playedCp = 0; playedMate = null
-                } else {                               // assume the played line held
-                    playedCp = best?.cp; playedMate = best?.mate
-                }
-            } else {
-                playedCp = after.cp?.let { -it }
-                playedMate = after.mate?.let { -it }
-            }
-
-            val playedUci = playedMoveUci(fens[i], fens[i + 1], moverWhite)
-            val info = EvalInfo(
-                ply = i, fenBefore = fens[i],
-                bestMoveUci = best?.firstMove, bestCp = best?.cp, bestMate = best?.mate,
-                bestAlternative = best?.firstMove, bestAlternativeCp = best?.cp,
-                secondCp = second?.cp, secondMate = second?.mate,
-                playedMoveUci = playedUci, playedCp = playedCp, playedMate = playedMate
-            )
-            bestEvalPerPly.add(formatEval(best?.cp, best?.mate))
+            val info = measured[i]!!
+            val playedUci = info.playedMoveUci
+            val playedCp = info.playedCp
+            val playedMate = info.playedMate
+            bestEvalPerPly.add(formatEval(info.bestCp, info.bestMate))
             playedEvalPerPly.add(formatEval(playedCp, playedMate))
 
             val playedLine = before.firstOrNull { it.firstMove == playedUci }
             fun evalBand(winPct: Double) = if (winPct < 33.0) 0 else if (winPct <= 67.0) 1 else 2
-            val bestWin = MoveClass.evalToWinPct(best?.cp, best?.mate)
-            val secondWin = MoveClass.evalToWinPct(second?.cp, second?.mate)
-            val allowQuietSetup = playedUci == best?.firstMove && bestWin <= 67.0 &&
+            val bestWin = MoveClass.evalToWinPct(info.bestCp, info.bestMate)
+            // Without a second line evalToWinPct yields 50 %, which can never pass this band test.
+            val secondWin = MoveClass.evalToWinPct(info.secondCp, info.secondMate)
+            val allowQuietSetup = playedUci == info.bestMoveUci && bestWin <= 67.0 &&
                 evalBand(bestWin) > evalBand(secondWin)
             val sacrifice = isSacrifice(
                 fens, i, moverWhite, playedUci, playedLine?.pv.orEmpty(), allowQuietSetup
@@ -137,7 +124,7 @@ class GameReviewer(private val explorer: LichessExplorer? = null) {
                 mate != null && mate < 0 -> -MATE_CP
                 else -> cp ?: 0
             }
-            val cpLoss = (cpOf(best?.cp, best?.mate) - cpOf(playedCp, playedMate)).coerceAtLeast(0)
+            val cpLoss = (cpOf(info.bestCp, info.bestMate) - cpOf(playedCp, playedMate)).coerceAtLeast(0)
             // Chess.com-style: classify purely on win%-drop. The raw cp-loss tier used to be combined
             // via worseOf() here, but it bumped small win%-drops (e.g. -3.00 while already +6.00) to
             // MISTAKE → Inaccuracy ≈ 0 and inflated Mistake counts. Pass null to disable that override.
@@ -183,11 +170,11 @@ class GameReviewer(private val explorer: LichessExplorer? = null) {
                 ply = i,
                 fenBefore = fens[i],
                 playedMoveUci = playedUci,
-                bestMoveUci = best?.firstMove,
-                bestCp = best?.cp,
-                bestMate = best?.mate,
-                secondCp = second?.cp,
-                secondMate = second?.mate,
+                bestMoveUci = info.bestMoveUci,
+                bestCp = info.bestCp,
+                bestMate = info.bestMate,
+                secondCp = info.secondCp,
+                secondMate = info.secondMate,
                 playedCp = playedCp,
                 playedMate = playedMate,
                 winPctDrop = drop,
@@ -462,8 +449,14 @@ class GameReviewer(private val explorer: LichessExplorer? = null) {
             val cpLoss = review.cpLosses[i]
             if (cpLoss < 80) continue
             val before = lines.getOrNull(i)?.firstOrNull { it.rank == 1 } ?: continue
-            // A mate-in-N line has cp=null; treat it as a huge advantage so MATE tactics pass the guard.
-            val bestCp = before.cp ?: if (before.mate != null) MATE_CP else 0
+            // A mate-in-N line has cp=null; treat a mate for the mover as a huge advantage so MATE
+            // tactics pass the guard. Being mated is the opposite, and a missing score is no chance.
+            val mate = before.mate
+            val bestCp = before.cp ?: when {
+                mate == null -> continue
+                mate > 0 -> MATE_CP
+                else -> -MATE_CP
+            }
             if (bestCp < 150) continue
             val bestMove = before.firstMove ?: continue
             val playedUci = playedMoveUci(fens[i], fens[i + 1], whiteToMove(fens[i]))
@@ -563,22 +556,10 @@ class GameReviewer(private val explorer: LichessExplorer? = null) {
     }
 
     private fun formatEval(cp: Int?, mate: Int?): String? = when {
+        mate == 0 -> "#"                      // only the played move can carry it: mate delivered
         mate != null -> if (mate > 0) "M$mate" else "-M${-mate}"
         cp != null -> "%+.1f".format(cp / 100.0)
         else -> null
-    }
-
-    /** Check if a FEN represents checkmate (king in check, no legal moves from Stockfish).
-     *  @return true = checkmate, false = stalemate, null = cannot determine */
-    private fun isCheckmateFen(fen: String): Boolean? {
-        val board = parseBoard(fen)
-        val moverWhite = whiteToMove(fen)
-        val king = if (moverWhite) 'K' else 'k'
-        var kingSq = -1
-        for (s in 0 until 64) { if (board[s] == king) { kingSq = s; break } }
-        if (kingSq < 0) return null
-        if (!isAttacked(board, kingSq, !moverWhite)) return false
-        return true
     }
 
     companion object {

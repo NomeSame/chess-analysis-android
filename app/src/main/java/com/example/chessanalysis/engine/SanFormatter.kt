@@ -60,6 +60,32 @@ object SanFormatter {
         }
     }
 
+    internal enum class PositionState { ONGOING, CHECKMATE, STALEMATE }
+
+    /** Whether the side to move still has a legal move, is mated or is stalemated; null = unreadable. */
+    internal fun positionState(fen: String): PositionState? {
+        val position = Position.parse(fen) ?: return null
+        return when {
+            position.hasAnyLegalMove() -> PositionState.ONGOING
+            position.isInCheck(position.whiteToMove) -> PositionState.CHECKMATE
+            else -> PositionState.STALEMATE
+        }
+    }
+
+    /** Whether the side to move can legally use the FEN's en-passant target. */
+    internal fun hasLegalEnPassant(fen: String): Boolean {
+        val position = Position.parse(fen) ?: return false
+        val target = position.enPassant ?: return false
+        if (position.board[target] != null) return false
+        val pawn = if (position.whiteToMove) 'P' else 'p'
+        val pawnRow = target / 8 + if (position.whiteToMove) 1 else -1
+        if (pawnRow !in 0..7 || position.board[pawnRow * 8 + target % 8] !=
+            (if (position.whiteToMove) 'p' else 'P')) return false
+        return listOf(target % 8 - 1, target % 8 + 1).any { col ->
+            col in 0..7 && position.board[pawnRow * 8 + col] == pawn &&
+                target in position.legalMovesFrom(pawnRow * 8 + col)
+        }
+    }
     private fun squareIndex(name: String): Int? {
         if (name.length != 2 || name[0] !in 'a'..'h' || name[1] !in '1'..'8') return null
         return (8 - (name[1] - '0')) * 8 + (name[0] - 'a')

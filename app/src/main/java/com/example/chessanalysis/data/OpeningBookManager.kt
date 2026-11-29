@@ -219,9 +219,13 @@ object OpeningBookManager {
             val tcol = if (kingSide) 6 else 2
             val rookFrom = if (kingSide) 7 else 0
             val rookTo = if (kingSide) 5 else 3
+            val right = (if (whiteToMove) 0 else 2) + if (kingSide) 0 else 1
+            val rook = if (whiteToMove) 'R' else 'r'
+            val between = if (kingSide) listOf(5, 6) else listOf(1, 2, 3)
+            if (!castle[right] || b[sq(r, rookFrom)] != rook || between.any { b[sq(r, it)] != ' ' } ||
+                listOf(4, rookTo, tcol).any { attacked(sq(r, it), !whiteToMove) }) return null
             // move king + rook
             b[sq(r, 4)] = ' '; b[sq(r, tcol)] = king
-            val rook = if (whiteToMove) 'R' else 'r'
             b[sq(r, rookFrom)] = ' '; b[sq(r, rookTo)] = rook
             if (whiteToMove) { castle[0] = false; castle[1] = false } else { castle[2] = false; castle[3] = false }
             epSq = -1

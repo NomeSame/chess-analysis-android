@@ -11,10 +11,9 @@ import com.example.chessanalysis.data.LichessExplorer
 import com.example.chessanalysis.data.SettingsRepository
 import com.example.chessanalysis.data.TheoryRepository
 import com.example.chessanalysis.engine.EngineHolder
-import com.example.chessanalysis.engine.GameReviewer
 import com.example.chessanalysis.engine.LiveAnalyzer
+import com.example.chessanalysis.engine.PlyEvaluation
 import com.example.chessanalysis.model.OpeningBook
-import com.example.chessanalysis.model.EvalInfo
 import com.example.chessanalysis.model.MoveClass
 import com.example.chessanalysis.state.GameViewModel
 import com.example.chessanalysis.ui.ChessBoardView
@@ -68,6 +67,7 @@ class TheoryController(
     }
 
     fun enterTheory(entry: TheoryRepository.Entry) {
+        activity.gamePlayController.resetClock()
         try {
             val fens = ArrayList<String>().apply { add(GamePlayController.START_FEN) }
             val froms = ArrayList<Pair<Int, Int>?>().apply { add(null) }
@@ -99,6 +99,7 @@ class TheoryController(
     }
 
     fun renderTheoryComment() {
+        theoryToken++
         val entry = currentTheory ?: run { activity.findViewById<View>(R.id.coachPanel).visibility = View.GONE; return }
         activity.findViewById<View>(R.id.coachPanel).visibility = View.VISIBLE
         val path = gameModel.effectiveUciPath()
@@ -144,18 +145,12 @@ class TheoryController(
             depth = settingsRepo.analysisDepth,
             multiPv = 2
         ) { lines, _ ->
-            val best = lines.getOrNull(0).orEmpty().firstOrNull { it.rank == 1 }
-            val second = lines.getOrNull(0).orEmpty().firstOrNull { it.rank == 2 }
-            val a1 = lines.getOrNull(1).orEmpty().firstOrNull { it.rank == 1 }
-            val info = EvalInfo(
-                ply = 0, fenBefore = fenBefore,
-                bestMoveUci = best?.firstMove, bestCp = best?.cp, bestMate = best?.mate,
-                secondCp = second?.cp, secondMate = second?.mate,
-                playedMoveUci = GameReviewer.playedUci(fenBefore, fenAfter),
-                playedCp = a1?.cp?.let { -it }, playedMate = a1?.mate?.let { -it }
-            )
+            // Without complete engine values the theory text stays without a verdict.
+            val info = PlyEvaluation.measure(
+                0, fenBefore, fenAfter, lines.getOrNull(0).orEmpty(), lines.getOrNull(1).orEmpty()
+            ) ?: return@evaluatePositions
             val cls = MoveClass.classify(info)
-            val bestUci = best?.firstMove
+            val bestUci = info.bestMoveUci
             activity.runOnUiThread {
                 if (token != theoryToken || !gameModel.theoryMode) return@runOnUiThread
                 val sb = StringBuilder(base).append("\n\n").append(activity.getString(R.string.theory_engine_label))
@@ -177,6 +172,8 @@ class TheoryController(
             val r = if (white) 7 else 0
             if (chessBoard.board[r][4]?.type != 'K') return null
             val tc = if (san.count { it == 'O' || it == '0' } == 3) 2 else 6
+            if (chessBoard.board[r][4]?.isWhite != white ||
+                r to tc !in chessBoard.generateLegalMoves(r, 4)) return null
             return SanMove(r, 4, r, tc, null)
         }
         var promo: Char? = null

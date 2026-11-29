@@ -127,11 +127,13 @@ class SavedGameResumeDeviceTest {
         var slotId: String? = null
         onActivity(activity) { activity ->
             val board = activity.findViewById<ChessBoardView>(R.id.chessBoard)
-            // Custom setup: only the two kings, black to move.
+            // Custom setup: two kings and a pawn, black to move. (Bare kings are a dead position:
+            // the game is over after the first move and further moves are rejected.)
             activity.setupModeController.enterSetupMode()
             board.board = Array(8) { Array<ChessBoardView.Piece?>(8) { null } }
-            board.board[6][4] = ChessBoardView.Piece('K', true)  // Ke1
-            board.board[1][4] = ChessBoardView.Piece('K', false) // Ke8
+            board.board[6][4] = ChessBoardView.Piece('K', true)  // Ke2
+            board.board[6][0] = ChessBoardView.Piece('P', true)  // a2
+            board.board[1][4] = ChessBoardView.Piece('K', false) // Ke7
             board.sideToMove = 'b'
             activity.setupModeController.startPlaying(false)
             assertEquals(1, activity.gameModel.positionHistory.size)

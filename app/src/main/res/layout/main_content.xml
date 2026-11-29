@@ -33,7 +33,7 @@
             android:contentDescription="@string/cd_exit_review"
             android:scaleType="center"
             android:src="@drawable/ic_close"
-            android:tint="@color/text_secondary"
+            app:tint="@color/text_secondary"
             android:visibility="gone" />
 
         <ImageButton
@@ -44,7 +44,7 @@
             android:contentDescription="@string/settings_title"
             android:scaleType="center"
             android:src="@drawable/ic_settings"
-            android:tint="@color/text_secondary" />
+            app:tint="@color/text_secondary" />
     </LinearLayout>
 
     <LinearLayout
@@ -255,11 +255,11 @@
 
                     <ImageButton android:id="@+id/btnPrev" style="@style/Widget.Chess.Tool" android:contentDescription="@string/cd_prev" android:src="@drawable/ic_prev" />
                     <ImageButton android:id="@+id/btnNext" style="@style/Widget.Chess.Tool" android:contentDescription="@string/cd_next" android:src="@drawable/ic_next" />
-                    <ImageButton android:id="@+id/btnResetView" style="@style/Widget.Chess.Tool" android:background="@drawable/bg_reset" android:contentDescription="@string/cd_reset" android:src="@drawable/ic_refresh" android:tint="@color/reset_tint" />
+                    <ImageButton android:id="@+id/btnResetView" style="@style/Widget.Chess.Tool" android:background="@drawable/bg_reset" android:contentDescription="@string/cd_reset" android:src="@drawable/ic_refresh" app:tint="@color/reset_tint" />
                     <ImageButton android:id="@+id/btnFlipBoard" style="@style/Widget.Chess.Tool" android:contentDescription="@string/cd_flip" android:src="@drawable/ic_flip" />
                     <ImageButton android:id="@+id/btnUndo" style="@style/Widget.Chess.Tool" android:contentDescription="@string/cd_undo" android:src="@drawable/ic_undo" />
-                    <ImageButton android:id="@+id/btnHint" style="@style/Widget.Chess.Tool" android:contentDescription="@string/hint" android:src="@drawable/ic_hint" android:tint="@color/accent" />
-                    <ImageButton android:id="@+id/btnResign" style="@style/Widget.Chess.Tool" android:contentDescription="@string/btn_resign" android:src="@drawable/ic_flag" android:tint="@color/danger" />
+                    <ImageButton android:id="@+id/btnHint" style="@style/Widget.Chess.Tool" android:contentDescription="@string/hint" android:src="@drawable/ic_hint" app:tint="@color/accent" />
+                    <ImageButton android:id="@+id/btnResign" style="@style/Widget.Chess.Tool" android:contentDescription="@string/btn_resign" android:src="@drawable/ic_flag" app:tint="@color/danger" />
                 </LinearLayout>
 
                 <Button

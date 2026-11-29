@@ -45,6 +45,12 @@ class ImportExportController(
     internal var lastSetupBoard: Array<Array<ChessBoardView.Piece?>>? = null
     internal var lastImportPerspective: ScreenshotImporter.Perspective? = null
 
+    fun close() {
+        lastImportBoard?.recycle()
+        lastImportBoard = null
+        lastSetupBoard = null
+    }
+
     fun showImportChooser() {
         val items = arrayOf(activity.getString(R.string.import_pgn_manual), activity.getString(R.string.import_upload_data))
         MaterialAlertDialogBuilder(activity)
@@ -109,7 +115,14 @@ class ImportExportController(
         when {
             trimmed.isEmpty() -> Snackbar.make(chessBoard, R.string.import_read_error, Snackbar.LENGTH_LONG).show()
             isHistoryJson -> {
-                GameHistoryManager.importGames(activity, uri); activity.historyController.refreshGameHistoryList()
+                try {
+                    GameHistoryManager.importGames(activity, uri)
+                } catch (e: Exception) {
+                    Log.w("HistoryImport", "History import rejected", e)
+                    Snackbar.make(chessBoard, R.string.import_read_error, Snackbar.LENGTH_LONG).show()
+                    return
+                }
+                activity.historyController.refreshGameHistoryList()
                 android.widget.Toast.makeText(activity, R.string.import_done, android.widget.Toast.LENGTH_SHORT).show()
             }
             looksLikeFen(trimmed) -> importFenText(trimmed)
@@ -124,7 +137,14 @@ class ImportExportController(
 
     fun importFenText(fenRaw: String) {
         activity.navigation.showBoard()
-        val fen = fenRaw.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return
+        val raw = fenRaw.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return
+        val fields = raw.split(Regex("\\s+"))
+        val fen = if (fields.size == 1) "$raw w - - 0 1" else fields.joinToString(" ")
+        if (!FenValidation.isStructurallyValid(fen)) {
+            Snackbar.make(chessBoard, R.string.import_read_error, Snackbar.LENGTH_LONG).show()
+            return
+        }
+        activity.gamePlayController.resetClock()
         chessBoard.setupMode = false
         activity.btnSetup.text = activity.getString(R.string.setup_board)
         activity.gameModel.vsEngine = false
@@ -143,15 +163,18 @@ class ImportExportController(
         Snackbar.make(chessBoard, R.string.import_screenshot_working, Snackbar.LENGTH_SHORT).show()
         activity.lifecycleScope.launch(Dispatchers.IO) {
             val bmp = decodeDownsampled(uri)
-            val board = bmp?.let { ScreenshotImporter.cropBoard(it) }
-            val result = bmp?.let { ScreenshotImporter.recognize(it) }
-            bmp?.recycle()
+            var board: Bitmap? = null
+            val result = try {
+                board = bmp?.let { ScreenshotImporter.cropBoard(it) }
+                bmp?.let { ScreenshotImporter.recognize(it) }
+            } finally { bmp?.recycle() }
             withContext(Dispatchers.Main) {
                 if (result == null) {
                     activity.setupModeController.hideFlipButton()
                     Snackbar.make(chessBoard, R.string.import_screenshot_none, Snackbar.LENGTH_LONG).show()
                     board?.recycle()
                 } else {
+                    lastImportBoard?.recycle()
                     lastImportStyle = result.style
                     lastImportBoard = board
                     lastImportPerspective = result.perspective
@@ -214,6 +237,7 @@ class ImportExportController(
                 fens.add(chessBoard.getFen())
                 froms.add(mv.fr to mv.fc)
             }
+            activity.gamePlayController.resetClock()
             chessBoard.setupMode = false
             activity.btnSetup.text = activity.getString(R.string.setup_board)
             activity.gameModel.vsEngine = false
@@ -228,7 +252,6 @@ class ImportExportController(
             Snackbar.make(chessBoard, activity.getString(R.string.import_pgn_ok_fmt, game.sanMoves.size), Snackbar.LENGTH_LONG).show()
         } catch (e: Exception) {
             Log.e("PgnImport", "import failed", e)
-            activity.gameModel.resetHistory(activity.gameModel.currentFen)
             chessBoard.setFen(activity.gameModel.currentFen)
             Snackbar.make(chessBoard, R.string.import_pgn_error, Snackbar.LENGTH_LONG).show()
         }

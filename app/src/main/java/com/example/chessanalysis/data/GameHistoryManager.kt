@@ -30,6 +30,7 @@ object GameHistoryManager {
 
     private fun file(context: Context): File = File(context.filesDir, FILE_NAME)
 
+    @Synchronized
     fun saveGame(
         context: Context,
         fens: List<String>,
@@ -64,59 +65,67 @@ object GameHistoryManager {
         }
         arr.put(entry)
         while (arr.length() > MAX_ENTRIES) arr.remove(0)
-        file(context).writeText(arr.toString(2))
+        writeJson(context, arr)
     }
 
+    @Synchronized
     fun loadAll(context: Context): List<GameRecord> {
-        val arr = loadJson(context)
-        val result = mutableListOf<GameRecord>()
-        for (i in 0 until arr.length()) {
-            val obj = arr.getJSONObject(i)
-            val fens = (0 until obj.getJSONArray("fens").length()).map { obj.getJSONArray("fens").getString(it) }
-            val mfArr = obj.getJSONArray("moveFrom")
-            val moveFrom = (0 until mfArr.length()).map { idx ->
-                val a = mfArr.getJSONArray(idx)
-                if (a.length() == 2) Pair(a.getInt(0), a.getInt(1)) else null
+        val arr = try { loadJson(context) } catch (e: Exception) {
+            android.util.Log.e("GameHistory", "History cannot be read; keeping original file", e)
+            return emptyList()
+        }
+        return (0 until arr.length()).mapNotNull { index ->
+            try { recordFromJson(arr.getJSONObject(index)) } catch (e: Exception) {
+                android.util.Log.w("GameHistory", "Ignoring invalid history entry $index", e)
+                null
             }
-            val accuracy = obj.optJSONObject("accuracy")?.let { jo ->
-                jo.keys().asSequence().associateWith { jo.getDouble(it) }
-            }
-            val counts = obj.optJSONObject("counts")?.let { jo ->
-                jo.keys().asSequence().associateWith { key ->
-                    val inner = jo.getJSONObject(key)
+        }
+    }
+
+    private fun recordFromJson(obj: JSONObject): GameRecord {
+        val fens = obj.getJSONArray("fens").stringList()
+        val origins = obj.getJSONArray("moveFrom")
+        val moveFrom = List(origins.length()) { index ->
+            val pair = origins.getJSONArray(index)
+            require(pair.length() == 0 || pair.length() == 2)
+            if (pair.length() == 2) pair.getInt(0) to pair.getInt(1) else null
+        }
+        require(fens.isNotEmpty() && fens.size == moveFrom.size && moveFrom.first() == null)
+        require(fens.all(com.example.chessanalysis.model.FenValidation::isStructurallyValid))
+        require(moveFrom.filterNotNull().all { it.first in 0..7 && it.second in 0..7 })
+        return GameRecord(
+            id = obj.getString("id").also { require(it.isNotBlank()) },
+            timestamp = obj.getLong("timestamp"),
+            result = obj.optString("result", null), fens = fens, moveFrom = moveFrom,
+            depth = obj.getInt("depth"),
+            accuracy = obj.optJSONObject("accuracy")?.let { values ->
+                values.keys().asSequence().associateWith { values.getDouble(it) }
+            },
+            counts = obj.optJSONObject("counts")?.let { values ->
+                values.keys().asSequence().associateWith { key ->
+                    val inner = values.getJSONObject(key)
                     inner.keys().asSequence().associateWith { inner.getInt(it) }
                 }
-            }
-            result.add(GameRecord(
-                id = obj.getString("id"),
-                timestamp = obj.getLong("timestamp"),
-                result = obj.optString("result", null),
-                fens = fens,
-                moveFrom = moveFrom,
-                depth = obj.getInt("depth"),
-                accuracy = accuracy,
-                counts = counts,
-                whiteName = obj.optString("whiteName", null),
-                blackName = obj.optString("blackName", null),
-                review = obj.optJSONObject("review")?.let { runCatching { reviewFromJson(it).validate(fens.size) }.getOrNull() }
-            ))
-        }
-        return result
+            },
+            whiteName = obj.optString("whiteName", null), blackName = obj.optString("blackName", null),
+            review = obj.optJSONObject("review")?.let { runCatching { reviewFromJson(it).validate(fens.size) }.getOrNull() }
+        )
     }
-
+    @Synchronized
     fun deleteGame(context: Context, id: String) {
         val arr = loadJson(context)
         val keep = JSONArray()
         for (i in 0 until arr.length()) {
             if (arr.getJSONObject(i).getString("id") != id) keep.put(arr.get(i))
         }
-        file(context).writeText(keep.toString(2))
+        writeJson(context, keep)
     }
 
     /**
      * Update an existing game entry by matching on FEN history.
      * Returns true if a match was found and updated, false if not found (caller should saveGame instead).
      */
+    @Synchronized
     fun updateGame(
         context: Context,
         fens: List<String>,
@@ -150,23 +159,24 @@ object GameHistoryManager {
                 blackName?.let { obj.put("blackName", it) }
                 review?.let { obj.put("review", reviewToJson(it.validate(fens.size))) }
                 arr.put(i, obj)
-                file(context).writeText(arr.toString(2))
+                writeJson(context, arr)
                 return true
             }
         }
         return false
     }
 
-    fun clearAll(context: Context) { file(context).writeText("[]") }
+    @Synchronized
+    fun clearAll(context: Context) { writeJson(context, JSONArray()) }
 
+    @Synchronized
     fun exportGames(context: Context): File {
         val exportFile = File(context.cacheDir, "chess_analysis_history.json")
-        val src = file(context)
-        if (src.exists()) src.copyTo(exportFile, overwrite = true)
-        else exportFile.writeText("[]")
+        exportFile.writeText(loadJson(context).toString(2))
         return exportFile
     }
 
+    @Synchronized
     fun importGames(context: Context, uri: android.net.Uri) {
         val input = context.contentResolver.openInputStream(uri) ?: return
         val json = input.bufferedReader().use { it.readText() }
@@ -178,12 +188,13 @@ object GameHistoryManager {
         }
         for (i in 0 until incoming.length()) {
             val obj = incoming.optJSONObject(i) ?: continue
+            recordFromJson(obj) // Validate every incoming record before publishing any changes.
             val id = obj.optString("id")
             if (id.isNotEmpty() && !seenIds.add(id)) continue  // skip duplicate id
             existing.put(obj)
         }
         while (existing.length() > MAX_ENTRIES) existing.remove(0)
-        file(context).writeText(existing.toString(2))
+        writeJson(context, existing)
     }
 
     private fun reviewToJson(review: GameReviewSnapshot) = JSONObject().apply {
@@ -264,7 +275,11 @@ object GameHistoryManager {
     private fun JSONObject.moveClassCounts() = keys().asSequence().associate { MoveClass.valueOf(it) to getInt(it) }
 
     private fun loadJson(context: Context): JSONArray {
-        val f = file(context)
-        return if (f.exists()) { try { JSONArray(f.readText()) } catch (_: Exception) { JSONArray() } } else { JSONArray() }
+        val text = try { AtomicTextFile.read(file(context)) }
+            catch (_: java.io.FileNotFoundException) { return JSONArray() }
+        return JSONArray(text)
     }
+
+    private fun writeJson(context: Context, array: JSONArray) =
+        AtomicTextFile.write(file(context), array.toString(2))
 }

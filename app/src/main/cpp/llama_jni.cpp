@@ -125,6 +125,7 @@ Java_com_example_chessanalysis_engine_LlamaRunner_nativeGenerate(
 
     std::string out;
     std::string pending;   // bytes not yet handed to the sink (incomplete UTF-8 tail)
+    llama_token next_token = 0; // The next batch must outlive the loop iteration that produced it.
     llama_batch batch = llama_batch_get_one(tokens.data(), (int32_t) tokens.size());
     for (int i = 0; i < maxTokens; ++i) {
         if (llama_decode(h->ctx, batch) != 0) { LOGE("decode failed"); break; }
@@ -157,7 +158,8 @@ Java_com_example_chessanalysis_engine_LlamaRunner_nativeGenerate(
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - start).count();
         if (elapsed > timeout_ms) { timed_out = true; break; }
-        batch = llama_batch_get_one(&tok, 1);
+        next_token = tok;
+        batch = llama_batch_get_one(&next_token, 1);
     }
 
     auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(

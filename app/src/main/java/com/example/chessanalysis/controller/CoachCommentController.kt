@@ -29,6 +29,7 @@ class CoachCommentController(
     private var coachRunnable: Runnable? = null
 
     fun requestCoachComment() {
+        cancelCoach()
         val coachPanel = activity.findViewById<View>(R.id.coachPanel)
         val tvCoachBody = activity.findViewById<android.widget.TextView>(R.id.tvCoachBody)
 
@@ -110,7 +111,12 @@ class CoachCommentController(
                             }
                         }
                     } finally {
-                        resumeFen?.let { fen -> withContext(Dispatchers.Main) { analyzer.analyze(fen) } }
+                        resumeFen?.let {
+                            withContext(Dispatchers.Main) {
+                                if (!activity.isDestroyed && !activity.isFinishing)
+                                    activity.analysisController.requestAnalysis()
+                            }
+                        }
                     }
                     val timedOut = wantLlm && LlamaRunner.lastTimedOut
                     val tps = if (wantLlm) LlamaRunner.lastTokensPerSec else 0.0

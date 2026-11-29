@@ -116,4 +116,19 @@ class ScreenshotImporterDeviceTest {
         assertTrue("blank image should not produce a plausible result",
             result == null || result.fen.count { !it.isDigit() && it != '/' && it != ' ' } < 2)
     }
+    @Test
+    fun cropPreservesImmutableInputAndOwnsItsOutput() {
+        for (size in listOf(384, 768)) {
+            val temporary = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val source = temporary.copy(Bitmap.Config.ARGB_8888, false)
+            temporary.recycle()
+            val crop = ScreenshotImporter.cropBoard(source)
+            try {
+                assertNotNull(crop)
+                assertFalse("crop recycled the input at size $size", source.isRecycled)
+                source.recycle()
+                assertFalse("crop aliases the caller at size $size", crop!!.isRecycled)
+            } finally { crop?.recycle(); source.recycle() }
+        }
+    }
 }

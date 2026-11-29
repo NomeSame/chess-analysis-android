@@ -66,6 +66,7 @@ object AiCoachManager {
     private var _prefs: SharedPreferences? = null
     private var _context: Context? = null
 
+    @Synchronized
     private fun prefs(ctx: Context): SharedPreferences {
         if (_prefs == null) {
             val masterKey = MasterKey.Builder(ctx)
@@ -102,10 +103,10 @@ object AiCoachManager {
     fun getActiveMode(ctx: Context): AiCoachMode {
         val modeStr = prefs(ctx).getString(KEY_MODE, AiCoachMode.NONE.key) ?: AiCoachMode.NONE.key
         val mode = AiCoachMode.entries.firstOrNull { it.key == modeStr } ?: AiCoachMode.NONE
-        if (mode == AiCoachMode.GEMMA_1B && !isModelDownloaded(ctx, AiCoachMode.GEMMA_1B)) {
+        if (mode == AiCoachMode.GEMMA_1B && customModelUri(ctx) == null && !isModelDownloaded(ctx, AiCoachMode.GEMMA_1B)) {
             return AiCoachMode.LICHESS
         }
-        if (mode == AiCoachMode.GEMMA_3B && !isModelDownloaded(ctx, AiCoachMode.GEMMA_3B)) {
+        if (mode == AiCoachMode.GEMMA_3B && customModelUri(ctx) == null && !isModelDownloaded(ctx, AiCoachMode.GEMMA_3B)) {
             return AiCoachMode.LICHESS
         }
         return mode
@@ -430,6 +431,6 @@ object AiCoachManager {
     fun isFallbackActive(ctx: Context): Boolean {
         val raw = getActiveModeRaw(ctx)
         return (raw == AiCoachMode.GEMMA_1B || raw == AiCoachMode.GEMMA_3B) &&
-               !isModelDownloaded(ctx, raw)
+               customModelUri(ctx) == null && !isModelDownloaded(ctx, raw)
     }
 }
